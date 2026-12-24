@@ -1,133 +1,96 @@
-# sk_files: SKAI per il file manager
+# sk_images: la galleria di foto di Skorpion OS
 
-Un plugin di [Skorpion OS](https://github.com/Endrx2008/skorpion_os) per **Nemo**, il file manager: ogni
-finestra di Nemo ha una colonna **SKAI** a destra dell'elenco dei file: una chat che lavora sempre nella
-cartella che la finestra mostra. Chiedi a parole e SKAI riordina, crea, cerca o elimina file lì, uno o
-centinaia alla volta. *English: [README.md](README.md).*
+La galleria di [Skorpion OS](https://github.com/Endrx2008/skorpion_os): trova tutte le immagini del
+computer, SKAI le descrive in poche parole e tu le cerchi per **quello che contengono**, non solo per
+nome: "cane", "spiaggia", "cartello rosso". Tutto avviene su questo computer. *English: [README.md](README.md).*
 
-Funziona su Debian e Arch, in ogni sessione di Skorpion (Cinnamon, i3, Hyprland): è parte di Nemo, non
-una finestra separata. Gli altri file manager (pcmanfm, pcmanfm-qt, Thunar, Dolphin, Nautilus) non
-possono ospitare un pannello laterale, per questo Skorpion usa Nemo.
-
-## Versioni in Skorpion OS
-
-Skorpion OS include sk_files, ma ogni ISO contiene la versione pronta nel momento in cui è stata creata,
-quindi quella di questo repository può essere più recente. Gli aggiornamenti arrivano in Skorpion OS con
-la versione successiva; puoi anche installare tu l'ultima release in qualsiasi momento, come spiegato
-qui sotto.
+Prima questo repository conteneva sk_files, il pannello SKAI per Nemo: è ancora nella cronologia di git.
 
 ## Installazione
 
 ```sh
-sh install-deps.sh     # Nemo + nemo-python, GTK 3, requests, PyQt6, pdftotext, pkexec (apt o pacman)
-sh install.sh          # collega l'estensione a Nemo, aggiunge "SKAI Files" al menu
-nemo -q                # chiude Nemo; riaprilo e la colonna c'è
+sh install-deps.sh     # PySide6, ExifTool, plugin Qt per WebP, TIFF, HEIC, AVIF (apt o pacman)
+sh install.sh          # voce di menu "SKAI Immagini" e indicizzatore a ogni login
 ```
 
-`sh install.sh --remove` la toglie di nuovo. Per tutti gli utenti: copia questa cartella in un posto di
-root (es. `/usr/lib/sk_files`) e da lì esegui `sudo sh install.sh --system`.
+Per le descrizioni serve un **modello di visione**: si sceglie nella procedura guidata di SKAI, tra i modelli
+secondari come quello di embedding, oppure in SKAI Manager (Alt + F9), scheda MODELS. Senza modello la galleria
+funziona lo stesso e cerca per nome. Le famiglie sono tre:
 
-Senza Nemo lo stesso pannello si apre in una finestra sua: `python3 main.py CARTELLA` (menu: **SKAI Files**).
+| Famiglia | Modelli | Com'è |
+|---|---|---|
+| Qwen 3.5 | 2B, 4B, 9B (da 1,9 a 6,6 GB) | scrive frasi; vuole un PC recente, meglio con scheda grafica |
+| Gemma 4 | E2B, E4B, 12B (da 3,4 a 7,4 GB) | scrive frasi |
+| Mirage | 51M (22 MB) | elenca quello che vede, con qualche errore; il più veloce, per PC leggeri |
 
-## Il pannello
+In SKAI Manager ci sono anche l'interruttore del motore di visione (scheda ON / OFF, separato da Ollama) e la
+scelta del modello (scheda APPS). Dopo un cambio di modello: tasto destro sulle foto, *Describe again*.
 
-Ha l'aspetto del resto di Nemo (tema di sistema, chiaro o scuro); solo il nome SKAI è arancio Skorpion.
+`sh install.sh --remove` toglie il programma. Per tutti gli utenti: copia la cartella in un posto di root
+(es. `/usr/lib/sk_images`) e da lì esegui `sudo sh install.sh --system`.
 
-- **Intestazione**: la cartella che Nemo mostra. Quando apri un'altra cartella in Nemo il pannello la
-  segue; il cambio si vede solo qui, mai nella chat.
-- **Chat**: scrivi nel riquadro (Invio va a capo, **Ctrl+Invio** invia, come negli altri plugin
-  SKAI): "metti le foto in una cartella", "fai una lista della spesa in spesa.md", "riassumi
-  report.txt in riassunto.pdf", "dove ho scritto del budget?", "elimina i file .tmp". Dopo ogni
-  risposta una riga attenuata dice cosa è successo davvero ("Done", "Did not happen" o "No files were
-  changed").
-- **Impostazioni** (pulsante menu nell'intestazione): cosa può fare SKAI, il modello in uso, New
-  conversation.
+## La galleria
 
-Più passi stanno in una risposta sola e girano in ordine, ognuno usando quello che hanno fatto i
-precedenti: "crea notes.md, mettilo in docs/ e rinomina old.txt" si fa in un colpo (fino a 3 azioni con
-un modello piccolo, 5 medio, 10 grande).
+- **All pictures**: tutte, dalla più recente, ovunque siano.
+- **By name**: riunite quando il nome del file inizia allo stesso modo (`Mare 01.jpg`, `Mare 02.jpg`), anche
+  se sono in cartelle diverse.
+- **Similar**: riunite quando contengono le stesse cose; anche copie e scatti quasi uguali. *Find similar*
+  parte da una foto sola.
+- **Albums**: li fai tu. Trascina le foto su un album per aggiungerle, trascinale dentro l'album per metterle
+  nell'ordine che vuoi. Un album non sposta i file, e una foto spostata o rinominata resta nel suo album.
+- **Ricerca**: nomi, descrizioni e testo che si legge nelle foto; "gatti" trova anche "gatto".
 
-SKAI lavora su file singoli o a gruppi: "tutti i `*.jpg` in `photos/`" è una sola azione, così anche un
-modello piccolo riordina centinaia di file. Spostare più di 10 file insieme mostra l'elenco completo e
-chiede prima; eliminare chiede sempre (un file o un gruppo); sostituire il contenuto di un file mostra il
-testo vecchio e quello nuovo e chiede. **No** è sempre il predefinito.
+## Quali immagini
 
-SKAI può chiedere di aprire una sottocartella per lavorarci meglio: nella chat compare un pulsante
-**Go to …**, e Nemo la apre solo se lo premi; poi SKAI continua il lavoro lì. Non può tornare su o
-uscire: quello lo fai tu.
+Tutte quelle della partizione in cui si trova la home (JPEG, PNG, WebP, GIF, TIFF, BMP e, con i plugin,
+HEIC, AVIF e JPEG XL), tranne:
 
-SKAI sa fare file `.txt`, `.md`, `.pdf`, `.odt`, `.html`, `.csv`, `.json` e ogni altro file di testo. PDF,
-ODT e HTML li crea Qt dal Markdown in un processo a parte. File Word/Excel non li crea.
+- cartelle di sistema (`/usr`, `/var`, `/etc`…) e cartelle nascoste (cache, cestino);
+- progetti software (cartelle con `.git`, `node_modules`…) e cartelle con un file `.nomedia`;
+- icone: immagini con un lato sotto i 160 pixel;
+- le cartelle che nascondi tu (tasto destro, *Hide this folder*).
 
-## Cosa può fare SKAI
+Le immagini nuove si vedono dopo pochi secondi. La descrizione arriva dopo, una foto alla volta con la
+priorità più bassa: con Mirage fino a una ventina di secondi per foto, con le altre famiglie molto di più su un
+PC senza scheda grafica, quindi con migliaia di foto la prima volta servono ore o giorni. Riprende da dove era
+rimasta, e si ferma a batteria o quando la memoria libera non basta per il modello.
 
-| Impostazione | Spenta (predefinito) / Accesa |
-|---|---|
-| **Work in the subfolders too** | solo la cartella aperta / anche tutto quello che c'è sotto |
-| **Read what is inside the files** | (accesa di default) SKAI legge dentro i file / vede solo i nomi |
-| **See hidden files** | i nomi che iniziano con `.` sono invisibili a SKAI / visibili |
-| **Delete files** | SKAI non può cancellare / può, sempre dopo una finestra Sì/No |
-| **Search the web** | niente internet / SKAI può cercare su DuckDuckGo |
+## La descrizione
 
-## Cartelle protette
+Al massimo 30 parole, nella lingua del sistema (italiano, inglese, francese, tedesco, spagnolo, olandese,
+polacco; altrimenti in inglese), una frase con Qwen e Gemma, un elenco con Mirage
+(*Strada: albero ×2, erba verde, cartello rosso; sereno, giorno*). Tutti i modelli a volte sbagliano, quelli
+piccoli più spesso.
 
-SKAI non le vede e non le modifica finché non premi **Unlock…** e dai la password di root:
+È scritta **nei metadati del file** (XMP `dc:description`, e EXIF `ImageDescription` in JPEG e TIFF), così la
+vedono anche altri programmi. Da sapere:
 
-- tutto quello che è fuori dalla tua home;
-- le cartelle e i file nascosti direttamente nella home (`~/.ssh`, `~/.config`, `~/.local`, `~/.bashrc` …);
-- le cartelle con chiavi o password ovunque siano (`.ssh`, `.gnupg`, `keyrings`, `.mozilla` …).
+- chi riceve la foto riceve anche la descrizione; `"write_metadata": false` in
+  `~/.config/sk_images/settings.json` la tiene solo su questo computer;
+- una descrizione scritta da una persona non viene mai sostituita;
+- il testo che si legge nella foto (schermate, documenti) è tenuto a parte e **non** va nel file: serve solo alla
+  ricerca qui. A Qwen e Gemma è chiesto di non copiarlo nella frase, ma può capitare che citino una parola;
+- i BMP, i file di altri utenti e quelli con hard link non si modificano: la descrizione resta nella galleria.
 
-I link vengono seguiti prima del controllo, quindi un link non aggira la regola. Lo sblocco avvia con
-`pkexec` un piccolo programma di aiuto come root (una password per la sessione); **Lock again** o la
-chiusura della finestra lo fermano. Nella sessione deve girare un agente polkit (Cinnamon ce l'ha; su i3 o
-Hyprland va avviato).
-
-## SKAI e la grandezza del modello
-
-sk_files usa l'Ollama locale scritto in `~/.config/skorpion-suite/settings.json` (predefinito
-`http://localhost:11434`). Il modello si sceglie solo in SKAI Manager (Alt + F9), sk_files non ha un
-selettore di modello: si usa il modello di chat scelto se è installato; in automatico (o se il modello
-scelto è stato rimosso) si usa il modello di chat installato con più parametri, e i modelli di embedding
-non vengono mai usati. Se in SKAI Manager l'AI è spenta per sk_files, SKAI mostra "AI unavailable". La
-scelta viene riletta a ogni richiesta. sk_files si elenca da solo in SKAI Manager quando Nemo lo carica.
-Quanti dati passa al modello dipende dalla sua grandezza:
-
-| Modello | Contesto | Elenco cartella | Testo di un file | Letture prima di agire | Azioni per risposta |
-|---|---|---|---|---|---|
-| piccolo (< 4B) | 4k | 40 nomi, 1 livello di sottocartelle | 1 500 caratteri | 1 | 3 |
-| medio (4-10B) | 8k | 150 nomi, 2 livelli | 6 000 caratteri | 2 | 5 |
-| grande (≥ 10B) | 16k | 400 nomi, 4 livelli | 12 000 caratteri | 3 | 10 |
-
-I modelli piccoli ricevono istruzioni brevi con esempi; quelli medi e grandi tutte le azioni e possono
-prima leggere, cercare o elencare, poi agire. SKAI risponde con azioni JSON che sk_files controlla ed
-esegue da solo; la chat poi mostra cosa è stato fatto davvero e cosa no.
-
-Se SKAI_ Memory è installata (arriva con il pacchetto `sk-notes`) sk_files legge quello che sanno le altre
-app SKAI e registra ogni scambio nelle sue note (`plugins/sk_files`).
-
-Le impostazioni (cosa può fare SKAI, la larghezza della colonna) sono in `~/.config/sk_files/settings.json`, il log in
-`~/.cache/sk_files/sk_files.log`.
-
-## Temi
-
-Il pannello usa il tema GTK di sistema, come Nemo: se passi Nemo (o il desktop) a scuro o chiaro, il
-pannello lo segue. Solo il nome SKAI tiene l'arancio Skorpion.
+Descrizioni e album sono in `~/.local/share/sk_images/library.db`, le miniature in `~/.cache/sk_images`.
+Altre impostazioni: `"on_battery": true` descrive anche a batteria, `"skip_folders"` è la lista delle cartelle nascoste.
 
 ## File
 
 | File | Cos'è |
 |---|---|
-| `nemo/sk_files_nemo.py` | l'estensione di Nemo: mette la colonna, le dice la cartella, apre la sottocartella con Go to |
-| `sk_files/panel.py` | il pannello (GTK 3): intestazione, chat, impostazioni, blocco, approvazioni |
-| `main.py` | lo stesso pannello in una finestra sua (senza Nemo) |
-| `sk_files/agent.py` | un turno di SKAI: azioni JSON, controlli, giri di lettura |
-| `sk_files/prompts.py` | cosa viene detto a SKAI, per grandezza del modello |
-| `sk_files/budget.py` | i limiti di ogni grandezza di modello |
-| `sk_files/fsops.py`, `render_helper.py` | file: regole, gruppi (`*.jpg`), lettura, scrittura, ricerca; PDF/ODT/HTML fatti da Qt in un processo a parte |
-| `sk_files/guard.py`, `root_helper.py` | cartelle protette e programma di aiuto root |
-| `sk_files/ollama.py`, `web.py`, `config.py`, `theme.py` | Ollama, DuckDuckGo, impostazioni, colori |
-| `integration/`, `install.sh`, `install-deps.sh` | voce di menu, installazione, pacchetti |
+| `main.py` | avvio: galleria, oppure indicizzatore (`--index`) |
+| `sk_images/gallery.py` | la finestra |
+| `sk_images/indexer.py` | trova le immagini e le fa descrivere |
+| `sk_images/vision.py`, `caption.py` | i modelli; da quello che vedono alla descrizione |
+| `sk_images/metadata.py` | la descrizione dentro il file (ExifTool) |
+| `sk_images/library.py`, `similar.py` | archivio, ricerca, album; somiglianza |
+| `sk_images/skai_vision.py`, `skai_settings.py` | copie dei moduli di [skai_manager](https://github.com/Endrx2008/skai_manager): non modificarle qui |
+| `tests/` | `python3 -m unittest discover tests` |
 
 ## Licenza
 
 GPL-3.0-or-later, vedi [LICENSE](LICENSE). © 2026 Enrico Miot (EndrX), fondatore e manutentore di Skorpion OS.
+Il modello [Mirage](https://huggingface.co/Cactus-Compute/mirage) e il suo motore sono di Cactus Compute (Apache-2.0).
+[Qwen 3.5](https://huggingface.co/Qwen) è di Alibaba e [Gemma 4](https://huggingface.co/google) di Google (Apache-2.0);
+il loro motore è [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT).

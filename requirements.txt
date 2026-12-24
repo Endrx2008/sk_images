@@ -1,2 +1,0 @@
-# Optional pip fallback: PyQt6 should come from apt/pacman (python3-pyqt6 / python-pyqt6).
-requests

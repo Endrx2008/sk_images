@@ -10,10 +10,12 @@ SKAI_APPS.md, which describes the same rules). Standard library only.
 SKAI Manager writes the choices in ~/.config/skorpion-suite/settings.json:
 
     "skai_enabled": true,                   # all SKAI features on/off (missing = on)
+    "vision_enabled": true,                 # the engine of the vision models on/off (missing = on)
     "skai_apps": {
         "sk_notes": {"enabled": true,       # this app on/off (missing = on)
                      "chat_model": "",      # "" = automatic: the chat model with the most parameters
-                     "embed_model": ""}     # "" = automatic, "off" = none, or a model name
+                     "embed_model": "",     # "" = automatic, "off" = none, or a model name
+                     "vision_model": ""}    # "" = automatic, or an id of skai_vision.MODELS
     }
 
 An app finds out what to use with app_config(), pick_chat_model() and pick_embed_model().
@@ -28,7 +30,7 @@ import re
 
 DEFAULT_HOST = "http://localhost:11434"
 EMBED_OFF = "off"
-KINDS = ("chat", "embedding")
+KINDS = ("chat", "embedding", "vision")   # vision: skai_vision.py, not an Ollama model
 
 
 def _xdg(var, default):
@@ -59,8 +61,9 @@ def read_settings():
 
 def app_config(app_id, settings=None):
     """What SKAI Manager chose for one app:
-    {"enabled", "chat_model", "embed_model", "host"}. enabled is False when either the
-    switch of all SKAI features or the app's own switch is off."""
+    {"enabled", "chat_model", "embed_model", "vision_model", "vision", "host"}. enabled is False
+    when either the switch of all SKAI features or the app's own switch is off, vision when the
+    vision engine is off."""
     data = read_settings() if settings is None else settings
     apps = data.get("skai_apps")
     entry = apps.get(app_id) if isinstance(apps, dict) else None
@@ -69,6 +72,8 @@ def app_config(app_id, settings=None):
         "enabled": data.get("skai_enabled", True) is not False and entry.get("enabled", True) is not False,
         "chat_model": str(entry.get("chat_model") or ""),
         "embed_model": str(entry.get("embed_model") or ""),
+        "vision_model": str(entry.get("vision_model") or ""),
+        "vision": data.get("vision_enabled", True) is not False,
         "host": str(data.get("ollama_host") or DEFAULT_HOST),
     }
 

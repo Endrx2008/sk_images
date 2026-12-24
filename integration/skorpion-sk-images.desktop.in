@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=SKAI Images
+Name[it]=SKAI Immagini
+GenericName=Photo gallery
+GenericName[it]=Galleria di foto
+Comment=All your pictures, found by what is in them
+Comment[it]=Tutte le tue immagini, trovate per quello che contengono
+Exec=python3 "@MAIN@" %f
+Icon=multimedia-photo-viewer
+Terminal=false
+Categories=Graphics;Viewer;Photography;
+StartupWMClass=skorpion-sk-images
+MimeType=image/jpeg;image/png;image/webp;image/gif;image/tiff;image/bmp;image/heif;image/avif;

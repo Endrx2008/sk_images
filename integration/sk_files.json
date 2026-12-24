@@ -1,8 +1,0 @@
-{
-  "id": "sk_files",
-  "name": "SKAI for Files",
-  "description": "Nemo file manager: SKAI panel for files and folders",
-  "models": [
-    "chat"
-  ]
-}

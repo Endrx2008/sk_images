@@ -2,64 +2,40 @@
 # Copyright (C) 2026 Enrico Miot (EndrX)
 # Licensed under GNU GPL v3 or later — see the LICENSE file or <https://www.gnu.org/licenses/>
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""sk_files without Nemo: the same SKAI panel in a window of its own.
+"""sk_images: the photo gallery of Skorpion OS.
 
-    python3 main.py [FOLDER or FILE]
-
-Inside Nemo the panel is a column of every window (nemo/sk_files_nemo.py). Only one window runs:
-a second call shows the folder in the open one."""
+    python3 main.py [PICTURE]     the gallery (or that picture)
+    python3 main.py --index       the indexer, in the background (what the user service runs)
+    python3 main.py --index-once  the indexer until every picture is described, then it ends"""
 
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-import gi
-
-gi.require_version("Gtk", "3.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
-
-from sk_files import APP_ID  # noqa: E402
-from sk_files.config import setup_logging  # noqa: E402
-from sk_files.panel import Panel  # noqa: E402
-
-
-def folder_of(arg: str) -> Path:
-    if arg.startswith("file://"):
-        arg = unquote(urlparse(arg).path)
-    p = Path(arg).expanduser()
-    return p if p.is_dir() else p.parent
-
-
-class App(Gtk.Application):
-    def __init__(self):
-        super().__init__(application_id="org.skorpion.SkFiles", flags=Gio.ApplicationFlags.HANDLES_OPEN)
-        self.win = None
-
-    def _window(self, folder: Path):
-        if self.win is None:
-            self.win = Gtk.ApplicationWindow(application=self, title="SKAI · sk_files")
-            self.panel = Panel(folder)
-            self.win.add(self.panel)
-            width = max(320, min(int(self.panel.settings.width), 900))
-            self.win.set_default_size(width, 820)
-            self.win.show_all()
-            self.panel._refresh_lock()
-        else:
-            self.panel.follow_folder(folder)
-        self.win.present()
-
-    def do_activate(self):
-        self._window(Path.cwd())
-
-    def do_open(self, files, _n, _hint):
-        path = files[0].get_path() if files else None
-        self._window(folder_of(path) if path else Path.cwd())
+from sk_images import APP_ID, APP_NAME, skai_settings
 
 
 def main() -> int:
-    setup_logging()
-    GLib.set_prgname(APP_ID)  # X11 class / Wayland app_id "skorpion-sk-files"
-    return App().run(sys.argv)
+    skai_settings.register_app(APP_NAME, "SKAI for Images",
+                               "Photo gallery: describes the pictures and finds them by content", ("vision",))
+    if "--index" in sys.argv or "--index-once" in sys.argv:
+        from sk_images import indexer
+        return indexer.main(once="--index-once" in sys.argv)
+
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
+    from sk_images.gallery import Gallery, start_indexer
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName(APP_NAME)
+    app.setDesktopFileName(APP_ID)      # Wayland app_id; X11 takes the class from argv[0]
+    app.setWindowIcon(QIcon.fromTheme("multimedia-photo-viewer", QIcon.fromTheme("image-x-generic")))
+    window = Gallery()
+    if len(sys.argv) > 1:
+        arg = sys.argv[1]
+        window.open_file(unquote(urlparse(arg).path) if arg.startswith("file://") else arg)
+    window.show()
+    start_indexer(Path(__file__).resolve())
+    return app.exec()
 
 
 if __name__ == "__main__":
