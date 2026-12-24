@@ -4,8 +4,6 @@ La galleria di [Skorpion OS](https://github.com/Endrx2008/skorpion_os): trova tu
 computer, SKAI le descrive in poche parole e tu le cerchi per **quello che contengono**, non solo per
 nome: "cane", "spiaggia", "cartello rosso". Tutto avviene su questo computer. *English: [README.md](README.md).*
 
-Prima questo repository conteneva sk_files, il pannello SKAI per Nemo: è ancora nella cronologia di git.
-
 ## Installazione
 
 ```sh

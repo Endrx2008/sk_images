@@ -4,8 +4,6 @@ The gallery of [Skorpion OS](https://github.com/Endrx2008/skorpion_os): it finds
 computer, SKAI describes them in a few words, and you search them by **what is in them**, not only by name:
 "dog", "beach", "red sign". Everything happens on this computer. *Italiano: [README.it.md](README.it.md).*
 
-This repository used to hold sk_files, the SKAI panel for Nemo: it is still in the git history.
-
 ## Install
 
 ```sh

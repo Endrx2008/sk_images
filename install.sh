@@ -23,8 +23,6 @@ done
 APPS="$DATA/applications"
 SKAI_APPS="$DATA/skorpion-suite/apps.d"   # descriptor that lists sk_images in SKAI Manager
 UNIT=skorpion-sk-images.service
-# what sk_files, the Nemo panel this repository held before, had installed
-rm -f "$DATA/nemo-python/extensions/sk_files_nemo.py" "$APPS/sk-files.desktop" "$SKAI_APPS/sk_files.json"
 if [ "$REMOVE" = 1 ]; then
     if [ "$SCOPE" = --user ]; then systemctl --user disable --now "$UNIT" 2>/dev/null || true
     else systemctl --global disable "$UNIT" 2>/dev/null || true; fi
