@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout
                                QPlainTextEdit, QPushButton, QSlider, QStackedWidget, QToolButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import config, grouping, icons, metadata, organizer, pictures, theme
+from . import config, grouping, icons, meaning, metadata, organizer, pictures, skai_vision, theme, translate
 from .dialogs import Copies, Export, History, Job, Organize, ask, count, result_text, tell, work_on_files
 from .grid import IDS_MIME, Photos, PhotoView, Thumbs, heads_by_date
 from .i18n import t
@@ -87,6 +87,8 @@ class Gallery(QWidget):
         self.like = None                # id: "find similar" of that picture
         self.filters = {}
         self.job = None                 # groups that take a while
+        self.meant = {}                 # {searched text: ([ids of pictures found by meaning], when)}
+        self.meaning_job = None
         self._to_write = []             # words for the files, in the order they were given
         self._writes = False
         self.works = 0                  # things that are being done to the files
@@ -477,6 +479,51 @@ class Gallery(QWidget):
         self.refresh()
         self.list.verticalScrollBar().setValue(0)
 
+    def _search(self, text):
+        """The pictures with these words, then those whose description means the same (they come a
+        little later, when there is an embedding model)."""
+        rows = self.lib.search(text)
+        self.by_words = {r["id"] for r in rows}
+        ids, when = self.meant.get(text, ((), 0))
+        if time.time() - when > 30:     # the library may have changed
+            self._look_for_meaning(text)
+        return rows + self.lib.some(i for i in ids if i not in self.by_words)
+
+    def _look_for_meaning(self, text):
+        name = self.lib.get_meta("embedder")
+        if len(text) < 3 or not name or self.meaning_job is not None:
+            return                      # one at a time: the end of that one looks for the present text
+
+        def work(job):
+            if meaning.model() != name:             # turned off, removed, or the indexer has not seen it yet
+                return []
+            lib = Library(self.lib.path)
+            try:
+                known = lib.vectors()
+            finally:
+                lib.close()
+            return meaning.nearest(name, meaning.vectors(name, [translate.sentence(text)], True)[0], known, job.stopped) if known else []
+
+        def ended(ids):
+            old = self.meant.get(text, ([], 0))[0]
+            self.meant[text] = ids, time.time()
+            self.meaning_job = None
+            now = self._searched_text()
+            if now and (now != text or ids != old):
+                self.refresh()
+        self.meaning_job = job = Job(work, self)
+        job.done.connect(ended)
+        job.broke.connect(lambda _why: ended([]))
+        job.start()
+
+    def _searched_text(self):
+        """What is looked for now: in the search field, or by an album that fills itself."""
+        if self.like is not None:
+            return ""
+        kind, value = self.view
+        saved = next((q.get("text", "") for i, _n, q in self.lib.smart_albums() if i == value), "") if kind == SMART else ""
+        return self.search.text().strip() or saved
+
     def _rows(self):
         """(heading, pictures) of the place that is open, before the filters."""
         kind, value = self.view
@@ -487,13 +534,13 @@ class Gallery(QWidget):
                 and not me["hidden"] else []
             return t("Similar to {name}", name=me["name"]) if me else "", rows
         if text:
-            rows = self.lib.search(text)
+            rows = self._search(text)
             return t("Search: {text}", text=text), rows
         if kind == ALBUM:
             return next((n for i, n, _c in self.lib.albums() if i == value), ""), self.lib.album(value)
         if kind == SMART:
             name, query = next(((n, q) for i, n, q in self.lib.smart_albums() if i == value), ("", {}))
-            rows = self.lib.search(query["text"]) if query.get("text") else self.lib.all()
+            rows = self._search(query["text"]) if query.get("text") else self.lib.all()
             return name, [r for r in rows if grouping.matches(r, query.get("filters", {}))]
         if kind == FOLDER:
             return _short(value), self.lib.below(value)
@@ -566,6 +613,10 @@ class Gallery(QWidget):
         if not arranged:
             rows = grouping.sort(rows, how)
         heads = heads_by_date(rows, self.settings["dates"]) if not arranged and how in ("newest", "oldest") else []
+        if self.like is None and self.search.text().strip():
+            exact = sum(r["id"] in self.by_words for r in rows)
+            if exact < len(rows):
+                heads = [h for h in ((t("With these words"), exact), (t("With a similar meaning"), len(rows) - exact)) if h[1]]
         if self.filters:
             empty = t("Nothing passes the filters")
         elif self.view[0] == ALBUM:
@@ -643,6 +694,10 @@ class Gallery(QWidget):
             parts.append(model_status(state) + " " + t("({n} without description)", n=left))
         elif left:
             parts.append(t("{n} still to describe", n=left))
+        elif state == "describing":
+            more = self.lib.to_look_again(int(self.lib.get_meta("looks", "1")))
+            if more:
+                parts.append(t("adding other descriptions: {n} pictures left", n=more))
         self.status.setText("  ·  ".join(parts))
 
     # ── selection ──
@@ -666,7 +721,8 @@ class Gallery(QWidget):
         rows = self._chosen()
         row = rows[0] if len(rows) == 1 else None
         row = self.lib.get(row["id"]) if row else None
-        self.info.show_row(row, self.lib.albums_of(row["id"]) if row else ())
+        self.info.show_row(row, self.lib.albums_of(row["id"]) if row else (),
+                           [x["text"] for x in self.lib.looks(row["id"]) if x["text"]] if row else ())
 
     def _toggle_info(self):
         self.info.leave()
@@ -752,7 +808,9 @@ class Gallery(QWidget):
         self._apply_theme(name)
 
     def _settings(self):
-        dialog = Settings(self)
+        model = skai_vision.pick(config.vision_model())
+        dialog = Settings(self, {"looks": self.lib.get_meta("automatic"), "embedder": self.lib.get_meta("embedder"),
+                                 "seconds": self.lib.get_meta("seconds " + model)})
         dialog.changed.connect(self._setting_changed)
         dialog.look_asked.connect(lambda: self.lib.set_meta("look", str(time.time())))
         dialog.exec()
@@ -1285,8 +1343,9 @@ class Gallery(QWidget):
 
     def closeEvent(self, event):
         self.info.leave()
-        if self.job is not None:
-            self.job.requestInterruption()
+        for job in (self.job, self.meaning_job):
+            if job is not None:
+                job.requestInterruption()
         for job in self.findChildren(Job):          # what was begun on the files is finished first
             job.wait()
         while self._to_write:

@@ -2,7 +2,8 @@
 # Licensed under GNU GPL v3 or later — see the LICENSE file or <https://www.gnu.org/licenses/>
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The vision models installed by SKAI Manager (skai_vision.py), one interface for all of them:
-open_model(id).describe(image, language, stop) -> (description, tags, text read in the picture).
+open_model(id).describe(image, stop, n) -> (description, tags, text read in the picture), in English. n is
+which one of the descriptions of the picture: 1 is what it shows, the others look for something else.
 
 Mirage runs in this process through its C library. The others (Qwen, Gemma) run in llama-server, a
 child process that listens on a private socket file: nothing goes over the network, and it ends with
@@ -27,6 +28,11 @@ from PySide6.QtGui import QImage
 from . import caption, skai_vision
 
 _OPTIONS = json.dumps({"sections": ["scene", "objects", "text"], "fields": ["bbox", "score", "description"]}).encode()
+
+
+# The part of the picture (x, y, width, height) that Mirage looks at for each description: it names other
+# things when it sees a part from nearer
+_PARTS = [(0, 0, 1, 1), (.2, .2, .6, .6), (0, 0, .6, 1), (.4, 0, .6, 1)]
 
 
 class Stopped(Exception):
@@ -59,7 +65,7 @@ class Mirage:
     def _error(self):
         return (self._lib.cactus_last_error() or b"unknown error").decode("utf-8", "replace")
 
-    def look(self, image: QImage, language="en"):
+    def look(self, image: QImage):
         """What the model sees in the picture, as the dict of its JSON answer."""
         image = image.convertToFormat(QImage.Format.Format_RGB888)
         w, h, line = image.width(), image.height(), image.bytesPerLine()
@@ -68,14 +74,18 @@ class Mirage:
             data = b"".join(data[y * line:y * line + w * 3] for y in range(h))
         # Qt turns on the system's locale, and with a decimal comma the engine writes broken JSON (0,54)
         locale.setlocale(locale.LC_NUMERIC, "C")
-        code = self._lib.cactus_describe(data, w, h, _OPTIONS, language.encode(), b"",
+        code = self._lib.cactus_describe(data, w, h, _OPTIONS, b"en", b"",
                                          self._buffer, len(self._buffer))
         if code < 0:
             raise RuntimeError(self._error())
         return json.loads(self._buffer.value.decode("utf-8", "replace"))
 
-    def describe(self, image, language, stop=lambda: False):
-        return caption.build(self.look(image, language))
+    def describe(self, image, stop=lambda: False, n=1):
+        x, y, w, h = _PARTS[n - 1]
+        if n > 1:
+            image = image.copy(int(x * image.width()), int(y * image.height()),
+                               max(1, int(w * image.width())), max(1, int(h * image.height())))
+        return caption.build(self.look(image))
 
     def close(self):
         pass
@@ -145,7 +155,7 @@ class Llama:
     def alive(self):
         return self._process.poll() is None
 
-    def describe(self, image, language, stop=lambda: False):
+    def describe(self, image, stop=lambda: False, n=1):
         if not self._ready:
             self._wait_ready(stop)
         data = QByteArray()
@@ -155,7 +165,7 @@ class Llama:
         url = "data:image/jpeg;base64," + base64.b64encode(bytes(data)).decode()
         body = json.dumps({
             "messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": url}},
-                                                      {"type": "text", "text": caption.question(language)}]}],
+                                                      {"type": "text", "text": caption.QUESTIONS[n - 1]}]}],
             "temperature": 0, "max_tokens": 160})
         out = {}
 
@@ -177,7 +187,8 @@ class Llama:
         status, answer = out["answer"]
         if status != 200:
             raise RuntimeError(f"the engine answered {status}: {answer[:200].decode('utf-8', 'replace')}")
-        return caption.parse(json.loads(answer)["choices"][0]["message"]["content"] or "")
+        parse = caption.parse if n == 1 else caption.parse_more
+        return parse(json.loads(answer)["choices"][0]["message"]["content"] or "")
 
     def close(self):
         if self._process.poll() is None:

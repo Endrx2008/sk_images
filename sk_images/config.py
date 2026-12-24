@@ -26,6 +26,7 @@ SETTINGS_FILE = CONFIG / "settings.json"
 LOCK_FILE = CACHE / "indexer.lock"
 
 MAX_WORDS = 30                         # of a description
+MOST_LOOKS = 4                         # descriptions of one picture
 DEFAULTS = {
     # what the gallery looks at
     "where": "all",                    # "all": the whole partition of the home folder; "folders": only `folders`
@@ -34,6 +35,7 @@ DEFAULTS = {
     "min_side": 160,                   # smaller pictures are icons and pieces of web pages, not photos
     # descriptions
     "write_metadata": True,            # put descriptions, tags and stars into the picture file too
+    "descriptions": 0,                 # how many of every picture; 0 = as many as this computer makes easily
     "on_battery": False,               # describe also when the laptop is not plugged in
     # window
     "language": "",                    # "" = the system's, or "en", "it"
@@ -77,6 +79,7 @@ def load():
                                 or key in _CHOICES and value not in _CHOICES[key]):
             continue
         out[key] = value
+    out["descriptions"] = min(max(out["descriptions"], 0), MOST_LOOKS)
     for key in ("folders", "skip_folders"):
         out[key] = [f for f in out[key] if isinstance(f, str) and os.path.isabs(f)]
     return out
@@ -138,13 +141,12 @@ def memory_for(size):
     return True
 
 
-def language():
-    """The language of the descriptions: the system's, when the model knows it, else English."""
-    for var in ("LC_ALL", "LC_MESSAGES", "LANG"):
-        code = os.environ.get(var, "")
-        if code:
-            return code[:2] if code[:2] in ("en", "de", "fr", "es", "it", "nl", "pl") else "en"
-    return "en"
+def automatic_looks(seconds):
+    """How many descriptions every picture gets when the user leaves it to the gallery, from the
+    seconds that one takes on this computer with its model (None: not known yet)."""
+    if seconds is None:
+        return 2                        # the second one of the first picture tells
+    return 4 if seconds <= 8 else 3 if seconds <= 16 else 2 if seconds <= 45 else 1
 
 
 def on_mains():

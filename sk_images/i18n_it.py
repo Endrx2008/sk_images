@@ -235,5 +235,25 @@ IT = {
     "Describe also when the computer runs on its battery": "Descrivi anche quando il computer va a batteria",
     "The model that describes the pictures is chosen in SKAI Manager (Alt + F9).":
         "Il modello che descrive le immagini si sceglie in SKAI Manager (Alt + F9).",
-    "Open SKAI Manager": "Apri SKAI Manager",
+    "Open SKAI Manager": "Apri SKAI Manager", "With these words": "Con queste parole",
+    "With a similar meaning": "Con un significato simile", "Other descriptions": "Altre descrizioni",
+    "adding other descriptions: {n} pictures left": "aggiungo altre descrizioni: mancano {n} immagini",
+    "Descriptions of every picture": "Descrizioni per ogni immagine", "Automatic": "Automatico",
+    "Automatic: {n} on this computer": "Automatico: {n} su questo computer",
+    "Each one looks at something else, and the search goes through all of them. Every picture gets its first before any "
+    "gets its second.": "Ognuna guarda qualcosa di diverso e la ricerca le usa tutte. Ogni immagine riceve la prima, solo "
+                        "dopo si passa alle seconde.",
+    "One takes about {n} seconds here.": "Una richiede circa {n} secondi qui.",
+    "The search also goes by meaning, with {model}.": "La ricerca va anche per significato, con {model}.",
+    "The search goes by words. To search by meaning too, add an embedding model in SKAI Manager, MODELS tab.":
+        "La ricerca va per parole. Per cercare anche per significato aggiungi un modello di embedding in SKAI Manager, scheda "
+        "MODELS.",
+    "Descriptions are in English, the language that the models know best. The dictionary that lets you search in your "
+    "language comes with the vision model.":
+        "Le descrizioni sono in inglese, la lingua che i modelli conoscono meglio. Il dizionario per cercare nella tua lingua "
+        "arriva insieme al modello di visione.",
+    "Descriptions are in English, the language that the models know best. You can search in your language: the dictionary is "
+    "there (FreeDict).":
+        "Le descrizioni sono in inglese, la lingua che i modelli conoscono meglio. Puoi cercare nella tua lingua: il "
+        "dizionario c'è (FreeDict).",
 }

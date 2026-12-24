@@ -336,6 +336,10 @@ class InfoPanel(QScrollArea):
         col.addWidget(self.labels)
         self.seen = self._label("", "muted")
         col.addWidget(self.seen)
+        self.others_title = self._label(t("Other descriptions"), "section")
+        self.others = self._label("")
+        col.addWidget(self.others_title)
+        col.addWidget(self.others)
         col.addWidget(self._label(t("Details"), "section"))
         self.form = QFormLayout()
         self.form.setHorizontalSpacing(12)
@@ -407,7 +411,7 @@ class InfoPanel(QScrollArea):
         self._labels_ended()
         self._leaving = False
 
-    def show_row(self, row, albums=()):
+    def show_row(self, row, albums=(), others=()):
         if self._leaving:
             return
         same = row is not None and self.row is not None and row["id"] == self.row["id"]
@@ -427,6 +431,9 @@ class InfoPanel(QScrollArea):
         seen = json.loads(row["tags"]) if row else []
         self.seen.setText(t("SKAI sees: {words}", words=", ".join(seen)) if seen else "")
         self.seen.setVisible(bool(seen))
+        self.others.setText("\n\n".join(others))
+        self.others.setVisible(bool(others))
+        self.others_title.setVisible(bool(others))
         self.stars.set(row["rating"] if row else 0)
         self._draw_heart()
         known = {}

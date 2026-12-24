@@ -49,9 +49,11 @@ SEEN = {"scene": {"setting": "spiaggia", "weather": "sereno"},
 class FakeModel:
     calls = 0
 
-    def describe(self, _image, _language, _stop=None):
+    def describe(self, _image, _stop=None, n=1):
         FakeModel.calls += 1
-        return caption.build(SEEN)
+        if n == 1:
+            return caption.build(SEEN)
+        return {2: ("Cucciolo nero", ["cucciolo"], "NASCOSTO"), 3: ("CUCCIOLO nero", [], "")}.get(n, ("", [], ""))
 
     def close(self):
         pass
@@ -110,7 +112,7 @@ class Writers(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(caption.parse("1. Un cane corre sul prato.\n2. cane, prato, Cane, palla\n3. -"),
                          ("Un cane corre sul prato.", ["cane", "prato", "palla"], ""))
-        self.assertEqual(caption.parse("**DESCRIZIONE:** un cartello\n\n**TAG:** cartello\n**TESTO:** STOP"),
+        self.assertEqual(caption.parse("**Description:** un cartello\n\n**Tags:** cartello\n**Text:** STOP"),
                          ("Un cartello", ["cartello"], "STOP"))
         self.assertEqual(caption.parse("Spiaggia: due cani")[0], "Spiaggia: due cani")
         self.assertEqual(caption.parse(" \n"), ("", [], ""))
@@ -133,7 +135,7 @@ class Writers(unittest.TestCase):
         model = self.engine(0)
         image = QImage(64, 64, QImage.Format.Format_RGB32)
         image.fill(QColor("red"))
-        self.assertEqual(model.describe(image, "it"), ("Un cane corre.", ["cane", "prato"], ""))
+        self.assertEqual(model.describe(image), ("Un cane corre.", ["cane", "prato"], ""))
         folder = model._folder.name
         model.close()
         self.assertFalse(model.alive())
@@ -144,7 +146,7 @@ class Writers(unittest.TestCase):
         image = QImage(64, 64, QImage.Format.Format_RGB32)
         started = time.time()
         with self.assertRaises(vision.Stopped):
-            model.describe(image, "it", lambda: time.time() - started > 2)
+            model.describe(image, lambda: time.time() - started > 2)
         self.assertLess(time.time() - started, 8)
         self.assertFalse(model.alive())
 
@@ -211,6 +213,9 @@ class Base(unittest.TestCase):
         self.patch(indexer.vision, "open_model", lambda _model: FakeModel())
         self.patch(indexer.skai_vision, "pick", lambda *_: "mirage")
         self.patch(indexer.skai_vision, "model_files", lambda *_: [Path(__file__), Path(__file__)])
+        config.change(descriptions=1)
+        self.patch(indexer.meaning, "model", lambda: "")
+        self.patch(indexer.translate, "language", lambda: "en")
         self.ix = indexer.Indexer(self.lib, str(self.root))
 
     def patch(self, owner, name, value):

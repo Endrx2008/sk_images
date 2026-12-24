@@ -6,7 +6,8 @@
 
     python3 main.py [PICTURE]     the gallery (or that picture)
     python3 main.py --index       the indexer, in the background (what the user service runs)
-    python3 main.py --index-once  the indexer until every picture is described, then it ends"""
+    python3 main.py --index-once  the indexer until every picture is described, then it ends
+    python3 main.py --words LANG  gets the dictionary that turns searches into English (the indexer does it)"""
 
 import sys
 from pathlib import Path
@@ -17,10 +18,19 @@ from sk_images import APP_ID, APP_NAME, skai_settings
 
 def main() -> int:
     skai_settings.register_app(APP_NAME, "SKAI for Images",
-                               "Photo gallery: describes the pictures and finds them by content", ("vision",))
+                               "Photo gallery: describes the pictures and finds them by content", ("vision", "embedding"))
     if "--index" in sys.argv or "--index-once" in sys.argv:
         from sk_images import indexer
         return indexer.main(once="--index-once" in sys.argv)
+
+    if sys.argv[1:2] == ["--words"] and len(sys.argv) == 3:
+        from sk_images import words
+        try:
+            print(words.install(sys.argv[2]), "words")
+        except (OSError, KeyError, SyntaxError, EOFError) as e:     # no network, no such language, broken file
+            print(f"no dictionary: {e!r}", file=sys.stderr)
+            return 1
+        return 0
 
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication

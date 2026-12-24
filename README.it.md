@@ -42,6 +42,7 @@ Lavora in due modi, e l'elenco a sinistra li tiene separati.
   uno per gruppo resta sempre.
 - **Album** che riempi trascinando, e album che si riempiono da soli (*Filtra*, *Salva come album che si riempie da solo*).
 - **Ricerca** in nomi, etichette, descrizioni e testo che si legge nelle immagini; "gatti" trova anche "gatto".
+  Con un modello di embedding va anche per significato: "felino" trova un leone (vedi sotto).
 
 **Sul disco** (i file veri):
 
@@ -86,12 +87,46 @@ rimasta, e si ferma a batteria o quando la memoria libera non basta per il model
 
 ## La descrizione
 
-Al massimo 30 parole, nella lingua del sistema (italiano, inglese, francese, tedesco, spagnolo, olandese,
-polacco; altrimenti in inglese), una frase con Qwen e Gemma, un elenco con Mirage
-(*Strada: albero ×2, erba verde, cartello rosso; sereno, giorno*). Tutti i modelli a volte sbagliano, quelli
+Al massimo 30 parole, in inglese, una frase con Qwen e Gemma, un elenco con Mirage
+(*Street: tree ×2, green grass, red sign; clear, day*). Tutti i modelli a volte sbagliano, quelli
 piccoli più spesso.
 
-È scritta **nei metadati del file** (XMP `dc:description`, e EXIF `ImageDescription` in JPEG e TIFF), così la
+### Sempre in inglese
+
+Ogni modello di visione conosce meglio l'inglese, quindi tutti descrivono in inglese; si traducono invece le ricerche.
+Insieme al modello di visione arriva il dizionario della tua lingua (italiano, tedesco, francese, spagnolo, olandese,
+polacco): "macchina" trova *vintage car*. Si scarica una volta da [FreeDict](https://freedict.org), viene controllato e
+tenuto senza gli insulti in `~/.local/share/sk_images/words`; solo quella lingua, e nessuno fa parte di questo programma. I
+dizionari sono liberi, con le licenze date da FreeDict (GPL, AGPL o CC BY-SA 4.0). Parole tue, etichette e nomi dei file si
+trovano come li hai scritti.
+
+### Più di una
+
+Un'immagine può avere fino a quattro descrizioni, e la ricerca le usa tutte. La prima è quella mostrata e scritta nel
+file; le altre sono nel pannello delle informazioni (I). Ognuna cerca qualcosa di diverso, la più utile per prima:
+
+| | Mirage | Qwen, Gemma |
+|---|---|---|
+| 1 | l'immagine intera | cosa mostra |
+| 2 | il centro, da più vicino | sinonimi e categorie |
+| 3 | la parte sinistra | sfondo e cose piccole |
+| 4 | la parte destra | luogo, occasione, stagione, atmosfera |
+
+Ogni immagine riceve la prima descrizione, solo dopo si passa alle seconde. Quante sono dipende da quanto ne dura una su
+questo computer: fino a 8 secondi 4, fino a 16 secondi 3, fino a 45 secondi 2, altrimenti 1. In *Impostazioni,
+Descrizioni* si sceglie un altro numero.
+
+### Ricerca per significato
+
+Con un **modello di embedding** in Ollama (SKAI Manager, scheda MODELS) la ricerca trova anche le descrizioni che dicono
+la stessa cosa con altre parole. Compaiono sotto un titolo proprio, dopo le immagini che hanno proprio quelle parole. Basta
+il leggero all-MiniLM (46 MB): conosce solo l'inglese, ma in inglese sono sia le descrizioni sia le ricerche tradotte. In
+SKAI Manager, scheda APPS, si sceglie il modello o si spegne. Descrizioni, etichette e ricerche vanno all'Ollama impostato
+in SKAI Manager, di norma quello di questo computer; il testo letto nelle immagini no.
+
+### Nel file
+
+La prima è scritta **nei metadati del file** (XMP `dc:description`, e EXIF `ImageDescription` in JPEG e TIFF), così la
 vedono anche altri programmi. Da sapere:
 
 - chi riceve la foto riceve anche la descrizione; *Impostazioni, Descrizioni* può
@@ -118,6 +153,8 @@ Descrizioni, album, etichette, stelle ed elenco delle operazioni sui file sono i
 | `sk_images/i18n.py`, `i18n_it.py` | la lingua della finestra |
 | `sk_images/indexer.py` | trova le immagini e le fa descrivere |
 | `sk_images/vision.py`, `caption.py` | i modelli; da quello che vedono alla descrizione |
+| `sk_images/words.py`, `translate.py` | scarica il dizionario; le ricerche in inglese |
+| `sk_images/meaning.py` | la ricerca per significato (modello di embedding di Ollama) |
 | `sk_images/metadata.py` | la descrizione dentro il file (ExifTool) |
 | `sk_images/library.py`, `similar.py` | archivio, ricerca, album; somiglianza |
 | `sk_images/skai_vision.py`, `skai_settings.py` | copie dei moduli di [skai_manager](https://github.com/Endrx2008/skai_manager): non modificarle qui |

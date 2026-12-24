@@ -13,12 +13,13 @@ import json
 import logging
 import os
 import signal
+import subprocess
 import sys
 import time
 
 from PySide6.QtCore import QCoreApplication, QEventLoop, QFileSystemWatcher, QTimer
 
-from . import config, grouping, metadata, pictures, skai_vision, vision
+from . import config, grouping, meaning, metadata, pictures, skai_vision, translate, vision, words
 from .library import DESCRIBED, FAILED, NEW, NOT_WRITABLE, WRITE_PENDING, WRITTEN, Library
 
 log = logging.getLogger("sk_images")
@@ -85,7 +86,13 @@ class Indexer:
         self.root = root or partition_root(os.path.expanduser("~"))
         self.model = None
         self.model_id = ""              # the model that is loaded
+        self.model_timed = False        # it made a description already
         self.model_failed = None        # (id, time of its files) of a model that did not load
+        self.embedder = ""              # the embedding model, looked for once a minute
+        self.embedder_at = 0
+        self.embedded = None            # what the library was like when every text had its vector
+        self.dictionary = None          # the process that gets it
+        self.dictionary_at = {}         # {language: when it was asked for}
         self.watcher = QFileSystemWatcher()
         self.watcher.directoryChanged.connect(lambda d: self.dirty.__setitem__(d, time.time()))
         self.dirty = {}
@@ -265,11 +272,30 @@ class Indexer:
         """Asked while the model works: the switches, the charger or the choice of the model changed."""
         return bool(self.why_not()) or self.wanted() != self.model_id
 
+    def looks(self):
+        """How many descriptions every picture gets: the user's choice, or what this computer can do."""
+        model = self.wanted()
+        if not model:
+            return 1
+        seconds = self.lib.get_meta("seconds " + model)
+        automatic = config.automatic_looks(float(seconds) if seconds else None)
+        self.lib.set_meta("automatic", str(automatic))
+        looks = config.load()["descriptions"] or automatic
+        self.lib.set_meta("looks", str(looks))
+        return looks
+
+    def _took(self, seconds):
+        """Remembers how long a description takes here, smoothed: the computer may be busy now."""
+        key = "seconds " + self.model_id
+        old = self.lib.get_meta(key)
+        self.lib.set_meta(key, f"{float(old) * .8 + seconds * .2 if old else seconds:.1f}")
+
     def describe_next(self):
-        """Describes one picture. False when there is none, or the model does not work."""
-        row = self.lib.next_to_describe()
+        """Makes one description. False when there is none to make, or the model does not work."""
+        row = self.lib.next_to_describe(self.looks())
         if not row:
             return False
+        n = 1 if row["state"] == NEW else row["looks"] + 1
         wanted = self.wanted()
         if self.model_id != wanted:
             self.close_model()
@@ -281,22 +307,26 @@ class Indexer:
             if self.model_failed == stamp:
                 return False
             try:
-                self.model, self.model_id = vision.open_model(wanted), wanted
+                self.model, self.model_id, self.model_timed = vision.open_model(wanted), wanted, False
             except Exception as e:
                 log.error("the vision model does not load: %s", e)
                 self.model_failed = stamp
                 self.lib.set_meta("status", "model error")
                 return False
         if row["tries"] >= 2:           # the process died twice on this one
-            self.lib.update(row["id"], state=FAILED)
+            if n == 1:
+                self.lib.update(row["id"], state=FAILED)
+            else:
+                self.lib.add_look(row["id"], n)
             return True
         self.lib.update(row["id"], tries=row["tries"] + 1)
         self.lib.set_meta("status", "describing")
         image = pictures.load(row["path"], LOOK_SIDE)[0]
         if image is None:               # deleted or being replaced: the folder scan sorts it out
             return True
+        began = time.time()
         try:
-            text, tags, read = self.model.describe(image, config.language(), self._stop)
+            text, tags, read = self.model.describe(image, self._stop, n)
         except vision.Stopped:          # not this picture's fault
             self.lib.update(row["id"], tries=row["tries"])
             self.close_model()
@@ -305,9 +335,58 @@ class Indexer:
             log.warning("not described: %s (%s)", row["path"], e)
             self.close_model()          # a new one starts for the next picture
             return True
-        self.lib.update(row["id"], caption=text, tags=tags, read_text=read, state=DESCRIBED if text else FAILED)
+        if self.model_timed:            # the first one also waits for the weights to load
+            self._took(time.time() - began)
+        self.model_timed = True
+        if n > 1:
+            said = [row["caption"]] + [x["text"] for x in self.lib.looks(row["id"])]
+            new = text.casefold() not in [x.casefold() for x in said]
+            self.lib.add_look(row["id"], n, text if new else "", tags if new else (), read)
+            return True
+        self.lib.update(row["id"], caption=text, tags=tags, read_text=read, tries=0,
+                        state=DESCRIBED if text else FAILED)
         if text:
             self.write(self.lib.get(row["id"]))
+        return True
+
+    # ── words ──
+    def get_dictionary(self):
+        """With a vision model comes the dictionary of the user's language: the descriptions are in
+        English. In a process of its own, because the big ones take minutes; again in an hour when the
+        network was not there."""
+        if self.dictionary is not None and self.dictionary.poll() is None:
+            return
+        language = translate.language()
+        if words.missing(language) and time.time() > self.dictionary_at.get(language, 0) + 3600 and config.ai_enabled() and self.wanted():
+            self.dictionary_at[language] = time.time()
+            main = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "main.py")
+            self.dictionary = subprocess.Popen([sys.executable, main, "--words", language], stdin=subprocess.DEVNULL)
+
+    # ── meaning ──
+    def embed_some(self, least=1):
+        """Turns some descriptions into vectors, when there is an embedding model and at least `least`
+        descriptions wait. False when there is nothing to do."""
+        if time.time() > self.embedder_at + 60:
+            self.embedder_at = time.time()
+            self.embedder = meaning.model()
+            if self.embedder and self.lib.get_meta("embedder") != self.embedder:
+                self.lib.drop_vectors()     # another model: its numbers mean other things
+                self.lib.set_meta("embedder", self.embedder)
+        now = (self.embedder, self.lib.version(), self.lib.db.total_changes)
+        if not self.embedder or now == self.embedded:
+            return False
+        rows = self.lib.without_vector(meaning.BATCH)
+        if len(rows) < least:
+            if not rows:
+                self.embedded = now
+            return False
+        try:
+            found = meaning.vectors(self.embedder, [text for _i, _n, text in rows])
+        except meaning.Unavailable as e:
+            log.warning("no vectors: %s", e)
+            self.embedder = ""              # asked again in a minute
+            return False
+        self.lib.put_vectors([(i, n, *v) for (i, n, _text), v in zip(rows, found)])
         return True
 
     def write(self, row):
@@ -367,7 +446,10 @@ class Indexer:
             for folder in self.recheck:
                 self.dirty.setdefault(folder, now)
             self.recheck.clear()
+            self.get_dictionary()
             why = self.why_not()
+            if why not in ("off", "battery") and self.embed_some(1 if why else meaning.BATCH):
+                continue
             if why:
                 self.close_model()      # frees its memory
                 self.lib.set_meta("status", why)
@@ -379,7 +461,11 @@ class Indexer:
             elif self.lib.get_meta("status") in ("looking for pictures", "off", "engine off", "no model",
                                                     "battery", "memory", "describing"):
                 self.lib.set_meta("status", "idle")
+            if not why and self.embed_some():
+                continue
             if once and not self.dirty:
+                if self.dictionary is not None:
+                    self.dictionary.wait()
                 return
             events(2000)
 

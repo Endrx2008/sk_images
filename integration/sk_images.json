@@ -3,6 +3,7 @@
   "name": "SKAI for Images",
   "description": "Photo gallery: describes the pictures and finds them by content",
   "models": [
-    "vision"
+    "vision",
+    "embedding"
   ]
 }

@@ -5,4 +5,4 @@
 
 APP_NAME = "sk_images"
 APP_ID = "skorpion-sk-images"  # Wayland app_id / X11 class, like the other Skorpion windows
-VERSION = "2.0.0"
+VERSION = "2.1.0"

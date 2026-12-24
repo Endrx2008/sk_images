@@ -42,6 +42,7 @@ It works in two ways, and the list on the left keeps them apart.
   last byte, and one of every group always stays.
 - **Albums** that you fill by dragging, and albums that fill themselves (*Filter*, *Save as an album that fills itself*).
 - **Search** in names, tags, descriptions and the text that can be read in the pictures; "dogs" also finds "dog".
+  With an embedding model it goes by meaning too: "feline" finds a lion (see below).
 
 **On the disk** (the real files):
 
@@ -85,12 +86,47 @@ stopped, and waits while on battery or when the free memory is not enough for th
 
 ## The description
 
-At most 30 words, in the language of the system (English, Italian, French, German, Spanish, Dutch, Polish;
-English otherwise), a sentence with Qwen and Gemma, a list with Mirage
+At most 30 words, in English, a sentence with Qwen and Gemma, a list with Mirage
 (*Street: tree ×2, green grass, red sign; clear, day*). Every model gets something wrong at times, the small ones
 more often.
 
-It is written **in the metadata of the file** (XMP `dc:description`, and EXIF `ImageDescription` in JPEG and
+### Always in English
+
+Every vision model knows English best, so all of them describe in it; the searches are translated instead. With the
+vision model comes the dictionary of your language (Italian, German, French, Spanish, Dutch, Polish): "macchina" finds
+*vintage car*. It is downloaded once from [FreeDict](https://freedict.org), checked, and kept without its insults in
+`~/.local/share/sk_images/words`; only that one language, and none is part of this program. The dictionaries are free, under
+the licenses that FreeDict gives (GPL, AGPL or CC BY-SA 4.0). Words of your own, tags and file names are found as you wrote
+them.
+
+### More than one
+
+A picture can have up to four descriptions, and the search goes through all of them. The first one is the one that is
+shown and written into the file; the others are in the information panel (I). Each looks for something else, the most
+useful first:
+
+| | Mirage | Qwen, Gemma |
+|---|---|---|
+| 1 | the whole picture | what it shows |
+| 2 | its centre, from nearer | synonyms and kinds of things |
+| 3 | its left part | background and small things |
+| 4 | its right part | place, occasion, season, mood |
+
+Every picture gets its first description before any gets its second. How many they are depends on how long one takes on
+this computer: up to 8 seconds 4, up to 16 seconds 3, up to 45 seconds 2, else 1. *Settings, Descriptions* sets another
+number.
+
+### Search by meaning
+
+With an **embedding model** in Ollama (SKAI Manager, MODELS tab) the search also finds descriptions that mean the same
+in other words. They come under their own heading, after the pictures that have the very words. The light all-MiniLM
+(46 MB) is enough: it knows English only, but so are the descriptions and the translated searches. SKAI Manager, APPS tab,
+chooses the model or turns it off. Descriptions, tags and searches go to the Ollama set in SKAI Manager, normally the one
+on this computer; the text read in the pictures does not.
+
+### In the file
+
+The first one is written **in the metadata of the file** (XMP `dc:description`, and EXIF `ImageDescription` in JPEG and
 TIFF), so other programs see it too. Good to know:
 
 - who gets the photo gets its description too; *Settings, Descriptions* can keep it on
@@ -116,6 +152,8 @@ thumbnails in `~/.cache/sk_images`, settings in `~/.config/sk_images/settings.js
 | `sk_images/i18n.py`, `i18n_it.py` | the language of the window |
 | `sk_images/indexer.py` | finds the pictures and has them described |
 | `sk_images/vision.py`, `caption.py` | the models; from what they see to the description |
+| `sk_images/words.py`, `translate.py` | gets the dictionary; the searches in English |
+| `sk_images/meaning.py` | the search by meaning (embedding model of Ollama) |
 | `sk_images/metadata.py` | the description inside the file (ExifTool) |
 | `sk_images/library.py`, `similar.py` | archive, search, albums; similarity |
 | `sk_images/skai_vision.py`, `skai_settings.py` | copies of the modules of [skai_manager](https://github.com/Endrx2008/skai_manager): do not edit them here |

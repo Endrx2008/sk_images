@@ -2,7 +2,9 @@
 # Licensed under GNU GPL v3 or later — see the LICENSE file or <https://www.gnu.org/licenses/>
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A description of at most 30 words from what the model answered: build() for the lists of Mirage (a
-JSON of scene, objects, text), question() and parse() for the models that write sentences."""
+JSON of scene, objects, text), QUESTIONS and parse() for the models that write sentences.
+
+Always in English, the language that every model knows best: translate.py turns the searches into it."""
 
 import re
 
@@ -70,24 +72,34 @@ def build(result):
 
 
 # ── models that write (Qwen, Gemma) ──
-_LANGUAGES = {"en": "English", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian",
-              "nl": "Dutch", "pl": "Polish"}
-
-
-def question(language):
-    name = _LANGUAGES.get(language, "English")
-    return (f"Describe this picture for a photo archive. Write in {name}. Answer with exactly three lines, "
-            "without titles or comments:\n"
-            f"1. one {name} sentence of at most 25 words: the main subject, what it does, where. "
-            "Do not copy writing here.\n"
-            f"2. up to 8 different {name} nouns of things that are really visible, in common everyday words, the "
-            f"most important first, "
-            "separated by commas\n"
+QUESTION = ("Describe this picture for a photo archive, in English. Answer with exactly three lines, without titles or "
+            "comments:\n"
+            "1. one sentence of at most 25 words: the main subject, what it does, where. Do not copy writing here.\n"
+            "2. up to 8 different nouns of things that are really visible, in common everyday words, the most important "
+            "first, separated by commas\n"
             "3. the writing that can be read in the picture, or a dash")
+_ONE_LINE = ("Look at this picture for a photo archive. Answer in English with one line, without titles or comments, and do "
+             "not copy writing that is in the picture: ")
+# The descriptions of a picture, the most useful first: each looks for what the ones before leave out
+QUESTIONS = [
+    QUESTION,
+    _ONE_LINE + "up to 12 other words somebody could type to search for it: synonyms of the things in it and what kind of "
+                "thing they are (a dog is a pet and an animal), separated by commas.",
+    _ONE_LINE + "one sentence of at most 25 words about what one does not notice at once: the background, small things, "
+                "clothes, colours.",
+    _ONE_LINE + "one sentence of at most 25 words: the kind of place, the occasion or activity, the season, the time of the "
+                "day, the mood. Only what can be seen.",
+]
 
 
-_LABEL = re.compile(r"^[\s*#>-]*(?:\d+[.)]\s*)?(?:\**(?:descri|beschr|omschr|opis|tag|noun|sostant|substant|sustant|"
-                    r"rzeczown|zelfst|text|test|tekst|writing|scritt)\w*\**\s*:\**\s*)?", re.IGNORECASE)
+def parse_more(answer):
+    """The one line of the questions after the first."""
+    lines = [_LABEL.sub("", line).strip(" *") for line in answer.splitlines() if line.strip()]
+    text = shorten(" ".join(" ".join(lines).split()))
+    return text[:1].upper() + text[1:], [], ""
+
+
+_LABEL = re.compile(r"^[\s*#>-]*(?:\d+[.)]\s*)?(?:\**(?:descri|tag|noun|text|writing)\w*\**\s*:\**\s*)?", re.IGNORECASE)
 
 
 def shorten(text):
