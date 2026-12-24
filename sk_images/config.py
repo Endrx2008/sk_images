@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Paths and settings of sk_images."""
 
+import contextlib
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -25,18 +27,59 @@ LOCK_FILE = CACHE / "indexer.lock"
 
 MAX_WORDS = 30                         # of a description
 DEFAULTS = {
+    # what the gallery looks at
+    "where": "all",                    # "all": the whole partition of the home folder; "folders": only `folders`
+    "folders": [],                     # folders to look at too (other disks), or the only ones
     "skip_folders": [],                # folders the gallery ignores (Hide this folder)
-    "write_metadata": True,            # put the description into the picture file too
+    "min_side": 160,                   # smaller pictures are icons and pieces of web pages, not photos
+    # descriptions
+    "write_metadata": True,            # put descriptions, tags and stars into the picture file too
     "on_battery": False,               # describe also when the laptop is not plugged in
+    # window
+    "language": "",                    # "" = the system's, or "en", "it"
+    "tile": 180,                       # side of the thumbnails
+    "fill": True,                      # thumbnails fill their square (cut), or show the whole picture
+    "show_names": False,
+    "dates": "day",                    # headings of the photos: day, month, year, none
+    "sort": "newest",                  # newest, oldest, name, size
+    "start": "all",                    # what opens first: "all" or "last"
+    "last_view": ["view", "all"],
+    "group_by": "name",
+    "event_hours": 6,                  # a pause longer than this starts another event
+    "click": "double",                 # what opens a picture: single or double click
+    "wheel": "zoom",                   # the wheel on an open picture: zoom or step
+    "slideshow_seconds": 5,
+    "slideshow_loop": True,
+    "editor": "",                      # command of the program for "Edit", "" = the default program
+    # files on the disk
+    "destination": "",                 # where pictures are organised, "" = the Pictures folder
+    "folder_pattern": "{year}/{year}-{month}",
+    "name_pattern": "{original}",
+    "conflict": "number",              # a different file has that name already: number or skip
+    "companions": True,                # .xmp, raw and live-photo files with the same name go along
+    "remove_empty": False,             # take away folders that a move left empty
+    "confirm_trash": True,
 }
+_CHOICES = {"where": ("all", "folders"), "dates": ("day", "month", "year", "none"), "start": ("all", "last"),
+            "sort": ("newest", "oldest", "name", "size"), "click": ("single", "double"),
+            "wheel": ("zoom", "step"), "conflict": ("number", "skip"), "language": ("", "en", "it")}
 
 
 def load():
+    """The settings; what is missing or makes no sense in the file has its default value."""
     try:
         data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = {}
-    return {**DEFAULTS, **(data if isinstance(data, dict) else {})}
+    out = json.loads(json.dumps(DEFAULTS))
+    for key, value in (data if isinstance(data, dict) else {}).items():
+        if key in DEFAULTS and (type(value) is not type(DEFAULTS[key])
+                                or key in _CHOICES and value not in _CHOICES[key]):
+            continue
+        out[key] = value
+    for key in ("folders", "skip_folders"):
+        out[key] = [f for f in out[key] if isinstance(f, str) and os.path.isabs(f)]
+    return out
 
 
 def save(settings):
@@ -44,6 +87,28 @@ def save(settings):
     tmp = SETTINGS_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, SETTINGS_FILE)
+
+
+def change(**values):
+    settings = {**load(), **values}
+    save(settings)
+    return settings
+
+
+def pictures_folder():
+    from PySide6.QtCore import QStandardPaths
+    return (QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)
+            or str(Path.home() / "Pictures"))
+
+
+@contextlib.contextmanager
+def files_lock():
+    """Held while a picture file is moved or rewritten: ExifTool puts a new file in the place of the
+    old one, and would leave a second copy behind if the gallery moved it in that moment."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with open(CACHE / "files.lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
 
 
 def ai_enabled():

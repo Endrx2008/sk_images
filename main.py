@@ -24,11 +24,13 @@ def main() -> int:
 
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
+    from sk_images import config, i18n
     from sk_images.gallery import Gallery, start_indexer
     app = QApplication(sys.argv[:1])
     app.setApplicationName(APP_NAME)
     app.setDesktopFileName(APP_ID)      # Wayland app_id; X11 takes the class from argv[0]
     app.setWindowIcon(QIcon.fromTheme("multimedia-photo-viewer", QIcon.fromTheme("image-x-generic")))
+    i18n.use(config.load()["language"])
     window = Gallery()
     if len(sys.argv) > 1:
         arg = sys.argv[1]

@@ -13,7 +13,6 @@ from .config import THUMBS
 EXTENSIONS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".gif", ".tif", ".tiff", ".bmp",
               ".heic", ".heif", ".avif", ".jxl"}
 THUMB_SIDE = 320
-MIN_SIDE = 160          # smaller ones are icons and pieces of web pages, not photos
 
 
 def is_picture(name):
@@ -48,6 +47,14 @@ def load(path, side):
         painter.end()
         image = flat
     return image, size.width(), size.height()
+
+
+def human(size):
+    """1234567 -> 1.2 MB"""
+    for unit in ("B", "kB", "MB", "GB"):
+        if size < 1000 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit in ("B", "kB") else f"{size:.1f} {unit}"
+        size /= 1000
 
 
 def thumb_file(image_id):

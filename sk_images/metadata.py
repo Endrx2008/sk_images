@@ -20,7 +20,10 @@ WRITABLE = EXIF_TYPES | {".png", ".webp", ".gif", ".heic", ".heif", ".avif", ".j
 # what cameras put there by themselves
 _JUNK = re.compile(r"^\W*$|digital camera|^sony dsc|^dcim|^minolta|^samsung|^default$|^screenshot$", re.I)
 _READ = ["-XMP-dc:Description", "-EXIF:ImageDescription", "-IPTC:Caption-Abstract", "-PNG:Description",
-         "-XMP-photoshop:CaptionWriter", "-EXIF:DateTimeOriginal"]
+         "-XMP-photoshop:CaptionWriter", "-EXIF:DateTimeOriginal", "-EXIF:Make", "-EXIF:Model",
+         "-XMP-dc:Subject", "-IPTC:Keywords", "-XMP-xmp:Rating"]
+_DETAILS = ["-EXIF:FNumber", "-EXIF:ExposureTime", "-EXIF:ISO", "-EXIF:FocalLength", "-EXIF:LensModel",
+            "-Composite:GPSPosition"]
 
 
 def available():
@@ -34,7 +37,8 @@ def _run(args, timeout):
 
 
 def read(paths):
-    """{path: {"text": description, "ours": written by sk_images, "taken": time or None}}"""
+    """{path: {"text": description, "ours": written by sk_images, "taken": time or None,
+    "camera": name or "", "labels": [tags], "rating": 0 to 5}}"""
     paths = [p for p in paths if "\n" not in p and "\r" not in p]
     out = {}
     if not paths or not available():
@@ -50,8 +54,46 @@ def read(paths):
                                                    "IPTC:Caption-Abstract", "PNG:Description") if k in row]
             text = next((t for t in texts if not _JUNK.search(t)), "")
             out[row["SourceFile"]] = {"text": text, "ours": row.get("XMP:CaptionWriter") == WRITER,
-                                      "taken": _time(row.get("EXIF:DateTimeOriginal"))}
+                                      "taken": _time(row.get("EXIF:DateTimeOriginal")), "camera": _camera(row),
+                                      "labels": _labels(row), "rating": _rating(row.get("XMP:Rating"))}
     return out
+
+
+def _camera(row):
+    make, model = (" ".join(str(row.get(k, "")).split()) for k in ("EXIF:Make", "EXIF:Model"))
+    return model if not make or model.lower().startswith(make.split()[0].lower()) else f"{make} {model}".strip()
+
+
+def _labels(row):
+    out = []
+    for key in ("XMP:Subject", "IPTC:Keywords"):
+        value = row.get(key, [])
+        for text in value if isinstance(value, list) else [value]:
+            text = " ".join(str(text).split())
+            if text and text not in out:
+                out.append(text)
+    return out
+
+
+def _rating(value):
+    try:
+        return max(0, min(5, int(float(value))))
+    except (TypeError, ValueError):
+        return 0
+
+
+def details(path):
+    """How the photo was taken, as short texts for the information panel."""
+    if not available() or "\n" in path or "\r" in path:
+        return []
+    try:
+        row = json.loads(_run(["-json", "-charset", "filename=utf8", "-c", "%.5f"] + _DETAILS + [path], 30).stdout)[0]
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return []
+    shot = [f"f/{row['FNumber']}" if "FNumber" in row else "", f"{row['ExposureTime']} s" if "ExposureTime" in row else "",
+            f"ISO {row['ISO']}" if "ISO" in row else "", str(row.get("FocalLength", ""))]
+    return [x for x in ("  ".join(s for s in shot if s), str(row.get("LensModel", "")),
+                        str(row.get("GPSPosition", ""))) if x]
 
 
 def _time(text):
@@ -83,4 +125,39 @@ def write(path, text):
     try:
         return _run(args + [path], 120).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def write_person(path, description=None, rating=None, add=(), remove=()):
+    """What the user wrote in the information panel. A description given by a person loses the mark of
+    sk_images, so it is never replaced. Tags are added and removed one by one: the others stay."""
+    one = lambda text: " ".join(str(text).split())  # noqa: E731  (arguments go one per line)
+    args = ["-overwrite_original", "-P", "-charset", "filename=utf8", "-charset", "exif=utf8"]
+    if description is not None:
+        args += [f"-XMP-dc:Description={one(description)}", "-XMP-photoshop:CaptionWriter="]
+        if os.path.splitext(path)[1].lower() in EXIF_TYPES:
+            args.append(f"-EXIF:ImageDescription={one(description)}")
+    if rating is not None:
+        args.append(f"-XMP-xmp:Rating={rating or ''}")
+    args += [f"-XMP-dc:Subject-={one(x)}" for x in (*add, *remove)] + [f"-XMP-dc:Subject+={one(x)}" for x in add]
+    args += [f"-IPTC:Keywords-={one(x)}" for x in remove]
+    try:
+        return _run(args + [path], 120).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def turn(path, clockwise):
+    """Turns a JPEG or TIFF by changing its orientation mark: the picture itself is not saved again."""
+    if os.path.splitext(path)[1].lower() not in EXIF_TYPES or not available() or not can_write(path):
+        return False
+    try:
+        row = json.loads(_run(["-json", "-n", "-charset", "filename=utf8", "-EXIF:Orientation", path], 30).stdout)[0]
+        now = row.get("Orientation", 1)
+        after = {1: 6, 6: 3, 3: 8, 8: 1, 2: 7, 7: 4, 4: 5, 5: 2}
+        if not clockwise:
+            after = {b: a for a, b in after.items()}
+        return _run(["-overwrite_original", "-P", "-n", "-charset", "filename=utf8",
+                     f"-EXIF:Orientation={after.get(now, 6 if clockwise else 8)}", path], 120).returncode == 0
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
         return False

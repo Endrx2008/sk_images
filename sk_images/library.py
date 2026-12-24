@@ -5,6 +5,7 @@
 indexer (pictures) and by the gallery (albums); albums hold pictures by id, so they survive a move."""
 
 import json
+import os
 import re
 import sqlite3
 import time
@@ -29,11 +30,22 @@ CREATE TABLE IF NOT EXISTS album_items(
     album INTEGER NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
     image INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE,
     pos INTEGER NOT NULL, PRIMARY KEY(album, image));
+CREATE TABLE IF NOT EXISTS smart(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, query TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS operations(
+    id INTEGER PRIMARY KEY, time REAL NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL,
+    state TEXT NOT NULL, folders TEXT DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS moves(
+    op INTEGER NOT NULL REFERENCES operations(id) ON DELETE CASCADE, n INTEGER NOT NULL,
+    image INTEGER, src TEXT NOT NULL, dst TEXT NOT NULL, state TEXT NOT NULL, why TEXT DEFAULT '',
+    PRIMARY KEY(op, n));
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(
     name, caption, user_text, read_text, tags, tokenize="unicode61 remove_diacritics 2");
 """
-_VISIBLE = "shown=1 AND missing=0"
+# added after 1.0: put into older libraries when they are opened. camera NULL = its file was not asked yet
+_NEW_COLUMNS = {"favourite": "INTEGER DEFAULT 0", "rating": "INTEGER DEFAULT 0", "labels": "TEXT DEFAULT '[]'",
+                "camera": "TEXT", "hidden": "INTEGER DEFAULT 0"}
+_VISIBLE = "shown=1 AND missing=0 AND hidden=0"
 _VOWELS = "aeiou"
 
 
@@ -66,6 +78,7 @@ def name_group(name):
 
 class Library:
     def __init__(self, path=DB_FILE):
+        self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, timeout=20)
         path.chmod(0o600)               # what is in the photos concerns only their owner
@@ -74,6 +87,14 @@ class Library:
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript(_SCHEMA)
+        there = {r["name"] for r in self.db.execute("PRAGMA table_info(images)")}
+        for name, kind in _NEW_COLUMNS.items():
+            if name not in there:
+                try:
+                    self.db.execute(f"ALTER TABLE images ADD COLUMN {name} {kind}")
+                except sqlite3.OperationalError as e:       # the indexer did it in this moment
+                    if "duplicate" not in str(e):
+                        raise
 
     def close(self):
         self.db.close()
@@ -103,8 +124,9 @@ class Library:
         if "path" in values:
             folder, values["name"] = values["path"].rsplit("/", 1)
             values["dir"] = folder or "/"
-        if "tags" in values:
-            values["tags"] = json.dumps(values["tags"], ensure_ascii=False)
+        for key in ("tags", "labels"):
+            if key in values:
+                values[key] = json.dumps(values[key], ensure_ascii=False)
         with self.db:
             self.db.execute(f"UPDATE images SET {','.join(k + '=?' for k in values)} WHERE id=?",
                             (*values.values(), image_id))
@@ -113,7 +135,7 @@ class Library:
             if r["shown"]:
                 self.db.execute("INSERT INTO words(rowid,name,caption,user_text,read_text,tags) VALUES(?,?,?,?,?,?)",
                                 (image_id, r["name"], r["caption"], r["user_text"], r["read_text"],
-                                 " ".join(json.loads(r["tags"]))))
+                                 " ".join(json.loads(r["tags"]) + json.loads(r["labels"]))))
 
     def get(self, image_id):
         return self.db.execute("SELECT * FROM images WHERE id=?", (image_id,)).fetchone()
@@ -175,21 +197,118 @@ class Library:
             f"SELECT images.* FROM words JOIN images ON images.id=words.rowid WHERE words MATCH ? AND {_VISIBLE}"
             " ORDER BY bm25(words, 2, 4, 4, 1, 3), taken DESC", (query,)).fetchall()
 
-    def by_name(self):
-        """[(common name, [rows])] sorted by name; a name used by one picture only goes in a group
-        with its first letter, or there would be a group per picture."""
-        groups = {}
-        for r in self.db.execute(f"SELECT * FROM images WHERE {_VISIBLE} ORDER BY name COLLATE NOCASE, path"):
-            groups.setdefault(name_group(r["name"]).casefold(), []).append(r)
-        out = {}
-        for rows in groups.values():
-            title = name_group(rows[0]["name"])
-            if len(rows) == 1:
-                title = title[0].upper() + "…"
-            out.setdefault(title, []).extend(rows)
-        return sorted(out.items(), key=lambda kv: kv[0].casefold())
+    def hidden(self):
+        return self.db.execute("SELECT * FROM images WHERE shown=1 AND missing=0 AND hidden=1"
+                               " ORDER BY taken DESC, id DESC").fetchall()
+
+    def folders(self):
+        """[(folder, how many pictures are directly in it)]"""
+        return [tuple(r) for r in self.db.execute(f"SELECT dir, COUNT(*) FROM images WHERE {_VISIBLE} GROUP BY dir")]
+
+    def below(self, folder):
+        """The pictures of a folder and of its subfolders."""
+        start = folder.rstrip("/") + "/"
+        return self.db.execute(f"SELECT * FROM images WHERE {_VISIBLE} AND (dir=? OR substr(dir,1,?)=?)"
+                               " ORDER BY taken DESC, id DESC", (folder, len(start), start)).fetchall()
+
+    def mark(self, ids, **values):
+        """favourite, rating or hidden of many pictures."""
+        with self.db:
+            for key, value in values.items():
+                assert key in ("favourite", "rating", "hidden")
+                self.db.executemany(f"UPDATE images SET {key}=? WHERE id=?", [(value, i) for i in ids])
+
+    def labels(self):
+        """The tags the user gave, the most used first."""
+        count = {}
+        for (text,) in self.db.execute(f"SELECT labels FROM images WHERE {_VISIBLE} AND labels<>'[]'"):
+            for t in json.loads(text):
+                count[t] = count.get(t, 0) + 1
+        return sorted(count, key=lambda t: (-count[t], t.casefold()))
+
+    def without_details(self):
+        """Pictures whose camera, tags and stars were not read yet (found by an older version)."""
+        return self.db.execute("SELECT * FROM images WHERE shown=1 AND missing=0 AND camera IS NULL").fetchall()
+
+    def moved(self, image_id, path):
+        """The file of a picture is now at `path`. A row that is already there is an old one of a file
+        that is gone, or one the indexer made in this moment for the same file."""
+        st = os.stat(path)
+        for attempt in range(3):
+            other = self.by_path(path)
+            if other and other["id"] != image_id:
+                if other["missing"]:
+                    self.update(other["id"], path=f"{path}#{other['id']}")
+                else:
+                    with self.db:
+                        self.db.execute("DELETE FROM words WHERE rowid=?", (other["id"],))
+                        self.db.execute("DELETE FROM images WHERE id=?", (other["id"],))
+            try:
+                return self.update(image_id, path=path, missing=0, ino=st.st_ino, size=st.st_size,
+                                   mtime=st.st_mtime_ns)
+            except sqlite3.IntegrityError:
+                if attempt == 2:
+                    raise
+
+    # ── what was done to the files ──
+    def begin_operation(self, kind, title, moves):
+        """Written down before anything moves, so that it can be undone even after a crash.
+        moves: [(picture id or None, from, to)]"""
+        with self.db:
+            op = self.db.execute("INSERT INTO operations(time,kind,title,state) VALUES(?,?,?,'running')",
+                                 (time.time(), kind, title)).lastrowid
+            self.db.executemany("INSERT INTO moves(op,n,image,src,dst,state) VALUES(?,?,?,?,?,'planned')",
+                                [(op, n, *m) for n, m in enumerate(moves)])
+        return op
+
+    def set_operation(self, op, **values):
+        if "folders" in values:
+            values["folders"] = json.dumps(values["folders"], ensure_ascii=False)
+        with self.db:
+            self.db.execute(f"UPDATE operations SET {','.join(k + '=?' for k in values)} WHERE id=?",
+                            (*values.values(), op))
+
+    def set_move(self, op, n, **values):
+        with self.db:
+            self.db.execute(f"UPDATE moves SET {','.join(k + '=?' for k in values)} WHERE op=? AND n=?",
+                            (*values.values(), op, n))
+
+    def operation(self, op):
+        return self.db.execute("SELECT * FROM operations WHERE id=?", (op,)).fetchone()
+
+    def moves(self, op):
+        return self.db.execute("SELECT * FROM moves WHERE op=? ORDER BY n", (op,)).fetchall()
+
+    def operations(self, limit=200):
+        return self.db.execute(
+            "SELECT operations.*, (SELECT COUNT(*) FROM moves WHERE op=operations.id AND state IN ('done','doing'))"
+            " AS files FROM operations ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+
+    # ── albums that fill themselves: a saved search with its filters ──
+    def smart_albums(self):
+        return [(r["id"], r["name"], json.loads(r["query"])) for r in
+                self.db.execute("SELECT * FROM smart ORDER BY name COLLATE NOCASE")]
+
+    def create_smart(self, name, query):
+        name = " ".join(name.split())
+        if not name:
+            return None
+        try:
+            with self.db:
+                return self.db.execute("INSERT INTO smart(name,query) VALUES(?,?)",
+                                       (name, json.dumps(query, ensure_ascii=False))).lastrowid
+        except sqlite3.IntegrityError:
+            return None
+
+    def delete_smart(self, smart_id):
+        with self.db:
+            self.db.execute("DELETE FROM smart WHERE id=?", (smart_id,))
 
     # ── albums ──
+    def albums_of(self, image_id):
+        return [r[0] for r in self.db.execute("SELECT name FROM albums JOIN album_items ON album=albums.id"
+                                              " WHERE image=? ORDER BY name COLLATE NOCASE", (image_id,))]
+
     def albums(self):
         """[(id, name, how many visible pictures)]"""
         return [tuple(r) for r in self.db.execute(

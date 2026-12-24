@@ -15,12 +15,13 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter  # noqa: E402
+from PySide6.QtGui import QColor, QImage, QPainter  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from sk_images import caption, config, indexer, library, metadata, pictures, skai_vision, vision  # noqa: E402
+from sk_images import caption, config, grouping, indexer, library, metadata, pictures, skai_vision, vision  # noqa: E402
 from sk_images.similar import Similarity  # noqa: E402
 
-APP = QGuiApplication.instance() or QGuiApplication([])
+APP = QApplication.instance() or QApplication([])
 
 
 def picture(path, colour="red", side=400, step=40):
@@ -333,7 +334,7 @@ class Searching(Base):
         for p in ("a/Sea 1.jpg", "b/Sea 2.jpg", "b/moon.jpg"):
             picture(self.root / p)
         self.ix.scan_all()
-        self.assertEqual([(t, len(r)) for t, r in self.lib.by_name()], [("M…", 1), ("Sea", 2)])
+        self.assertEqual([(t, len(r)) for t, r in grouping.by_name(self.lib.all())], [("M…", 1), ("Sea", 2)])
 
     def test_album_order(self):
         for n in "abcd":

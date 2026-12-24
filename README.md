@@ -29,14 +29,42 @@ model (APPS tab). After a change of model, right click on pictures, *Describe ag
 
 ## The gallery
 
-- **All pictures**: newest first, wherever they are.
-- **By name**: together when their file names start the same way (`Sea 01.jpg`, `Sea 02.jpg`), also from
-  different folders.
-- **Similar**: together when the same things are in them; copies and nearly equal shots too. *Find similar*
-  starts from one picture.
-- **Albums**: you make them. Drag pictures onto an album to add them, drag them inside the album to put them in
-  the order you like. An album does not move the files, and a picture moved or renamed stays in its album.
-- **Search**: names, descriptions and the text that can be read in the pictures; "dogs" also finds "dog".
+It works in two ways, and the list on the left keeps them apart.
+
+**In the gallery only** (no file ever moves):
+
+- **Photos**: all of them under their days, months or years. The date is the one of the camera, else the one in the
+  file name (`IMG_20260704_101112`, `Screenshot 2026-07-04`, `IMG-20260704-WA0001`), else the one of the file.
+- **Favourites** (F), **stars** (1 to 5), **tags** (T) and descriptions of your own.
+- **Groups** that the gallery makes by itself: by name (`Sea 01.jpg`, `Sea 02.jpg`), content, likeness, event, month,
+  year, folder, camera, type (screenshots, chats, camera…) or file format.
+- **Copies**: equal files and nearly equal shots. *Choose what to delete* ticks only the files that are equal to the
+  last byte, and one of every group always stays.
+- **Albums** that you fill by dragging, and albums that fill themselves (*Filter*, *Save as an album that fills itself*).
+- **Search** in names, tags, descriptions and the text that can be read in the pictures; "dogs" also finds "dog".
+
+**On the disk** (the real files):
+
+- **Folders on the disk**: the real folders. Pictures dropped on one are moved there.
+- **Organise on the disk**: makes real folders out of the groups, or by a rule: year and month, event, name, content,
+  camera, type, or your own such as `{year}/{camera}`. It moves, copies or only renames (`{date} {number}`).
+- **Import** from a folder, a camera or a stick: pictures that the gallery has already are left out.
+- **Trash**, and **export** of smaller copies without the data inside the file.
+
+### What happens to the files
+
+1. A **preview** shows every new folder and name. Folders can be renamed or left out; nothing has been touched yet.
+2. It is **checked**: names already taken, equal files already there, rights, free space, links, system folders.
+3. You **confirm**.
+4. Every file is checked **again** in the moment it moves. No file is ever written over. To another disk it is copied,
+   read back and compared, and only then the original goes away.
+5. It can be **undone** (Ctrl + Z, or *File operations* in the menu), also after a crash in the middle.
+
+Files that belong to a picture (`.xmp`, raw, the video of a live photo) go along with it. Nothing is deleted for good:
+what goes away goes to the trash of the system. A moved picture keeps its albums, stars and description.
+
+F1 shows the keys, Ctrl + , the settings: theme, language (English, Italian), what to look at, headings, single or
+double click, slide show, rules for folders and names, what is written into the files.
 
 ## Which pictures
 
@@ -45,8 +73,10 @@ AVIF and JPEG XL), except:
 
 - system folders (`/usr`, `/var`, `/etc`…) and hidden folders (caches, trash);
 - software projects (folders with `.git`, `node_modules`…) and folders with a `.nomedia` file;
-- icons: pictures with a side under 160 pixels;
-- the folders you hide (right click, *Hide this folder*).
+- icons: pictures with a side under 160 pixels (it can be changed);
+- the folders you leave out (right click, *Leave out this whole folder*).
+
+*Settings, Library* changes this: only some folders, more folders (other disks), another smallest side.
 
 New pictures show up after a few seconds. Their description comes later, one picture at a time at the lowest
 priority: with Mirage up to about twenty seconds each, with the other families much more on a PC without a
@@ -63,15 +93,15 @@ more often.
 It is written **in the metadata of the file** (XMP `dc:description`, and EXIF `ImageDescription` in JPEG and
 TIFF), so other programs see it too. Good to know:
 
-- who gets the photo gets its description too; `"write_metadata": false` in
-  `~/.config/sk_images/settings.json` keeps it on this computer only;
+- who gets the photo gets its description too; *Settings, Descriptions* can keep it on
+  this computer only (tags and stars too), and *Export copies* leaves everything out;
 - a description written by a person is never replaced;
 - the text read in the picture (screenshots, documents) is kept apart and is **not** put in the file: it only serves
   the search here. Qwen and Gemma are asked not to copy it into the sentence, but may quote a word of it;
 - BMP files, files of other users and hard-linked files are not changed: their description stays in the gallery.
 
-Descriptions and albums are in `~/.local/share/sk_images/library.db`, thumbnails in `~/.cache/sk_images`. Other
-settings: `"on_battery": true` describes on battery too, `"skip_folders"` is the list of the hidden folders.
+Descriptions, albums, tags, stars and the list of file operations are in `~/.local/share/sk_images/library.db`,
+thumbnails in `~/.cache/sk_images`, settings in `~/.config/sk_images/settings.json`.
 
 ## Files
 
@@ -79,6 +109,11 @@ settings: `"on_battery": true` describes on battery too, `"skip_folders"` is the
 |---|---|
 | `main.py` | start: the gallery, or the indexer (`--index`) |
 | `sk_images/gallery.py` | the window |
+| `sk_images/grid.py`, `viewer.py` | the tiles; the open picture and the information panel |
+| `sk_images/dialogs.py`, `settings_ui.py` | organising, copies, history, export; settings |
+| `sk_images/grouping.py` | the rules of the groups, filters, copies |
+| `sk_images/organizer.py` | everything that touches the files: plan, checks, move, undo |
+| `sk_images/i18n.py`, `i18n_it.py` | the language of the window |
 | `sk_images/indexer.py` | finds the pictures and has them described |
 | `sk_images/vision.py`, `caption.py` | the models; from what they see to the description |
 | `sk_images/metadata.py` | the description inside the file (ExifTool) |

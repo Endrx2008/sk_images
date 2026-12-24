@@ -9,6 +9,7 @@ projects (a folder with .git) and icons. New pictures are noticed at once in the
 it runs at the lowest priority, goes on from where it stopped, and waits while the laptop is on battery."""
 
 import fcntl
+import json
 import logging
 import os
 import signal
@@ -17,7 +18,7 @@ import time
 
 from PySide6.QtCore import QCoreApplication, QEventLoop, QFileSystemWatcher, QTimer
 
-from . import config, metadata, pictures, skai_vision, vision
+from . import config, grouping, metadata, pictures, skai_vision, vision
 from .library import DESCRIBED, FAILED, NEW, NOT_WRITABLE, WRITE_PENDING, WRITTEN, Library
 
 log = logging.getLogger("sk_images")
@@ -70,6 +71,14 @@ def walk(root, skip=()):
         yield folder, files
 
 
+def places(root, settings):
+    """The folders to look at with all their subfolders, by the user's choice."""
+    folders = [os.path.realpath(f) for f in settings["folders"]]
+    if settings["where"] == "folders":
+        return folders or [os.path.realpath(config.pictures_folder())]
+    return [root] + folders
+
+
 class Indexer:
     def __init__(self, library, root=None):
         self.lib = library
@@ -80,6 +89,7 @@ class Indexer:
         self.watcher = QFileSystemWatcher()
         self.watcher.directoryChanged.connect(lambda d: self.dirty.__setitem__(d, time.time()))
         self.dirty = {}
+        self.min_side = config.load()["min_side"]
         self.recheck = set()            # folders with files too fresh to be read
         config.THUMBS.mkdir(parents=True, exist_ok=True)
         os.chmod(config.CACHE, 0o700)
@@ -88,19 +98,26 @@ class Indexer:
             log.warning("skipped, it stopped the indexer: %s", crashed)
             row = self.lib.by_path(crashed)
             if row:
-                self.lib.update(row["id"], shown=0)
+                self.lib.update(row["id"], shown=0, width=0, height=0)
             self.lib.set_meta("reading", "")
 
     # ── finding ──
     def scan_all(self, between=lambda: None):
         self.lib.set_meta("status", "looking for pictures")
         settings = config.load()
+        self.min_side = settings["min_side"]
+        self.judge_sizes()
         seen, watch = set(), []
-        for folder, files in walk(self.root, settings["skip_folders"]):
-            seen.add(folder)
-            watch.append(folder)
-            self.scan_folder(folder, files)
-            between()
+        for place in places(self.root, settings):
+            if not os.path.isdir(place):        # a disk that is not there now
+                continue
+            for folder, files in walk(place, seen.union(settings["skip_folders"])):
+                if folder in seen:
+                    continue
+                seen.add(folder)
+                watch.append(folder)
+                self.scan_folder(folder, files)
+                between()
         gone = [r["id"] for r in self.lib.db.execute("SELECT id, path, dir FROM images WHERE missing=0")
                 if r["dir"] not in seen or not os.path.exists(r["path"])]
         self.lib.set_missing(gone)
@@ -112,6 +129,41 @@ class Indexer:
         new = [d for d in watch if d not in old]
         if new:
             self.watcher.addPaths(new)  # over the inotify limit Qt skips some: the next look finds them
+
+    def judge_sizes(self):
+        """After a change of "min_side": shows or hides the pictures that are already known."""
+        for r in self.lib.db.execute("SELECT id, shown, MIN(width,height) AS side FROM images"
+                                     " WHERE width>0 GROUP BY id").fetchall():
+            if r["shown"] and r["side"] < self.min_side:
+                self.lib.update(r["id"], shown=0)
+            elif not r["shown"] and r["side"] >= self.min_side:
+                self.lib.update(r["id"], mtime=0)       # read again: it has no thumbnail
+
+    def read_details(self, between=lambda: None):
+        """Camera, tags and stars of the pictures that an older version found."""
+        rows = self.lib.without_details()
+        for n in range(0, len(rows), 200):
+            part = rows[n:n + 200]
+            info = metadata.read([r["path"] for r in part])
+            for r in part:
+                self.lib.update(r["id"], **self.details(r, info.get(r["path"])))
+            between()
+
+    @staticmethod
+    def details(row, info):
+        """What the file says about a picture, for the library; what the user did there stays."""
+        values = {"camera": info["camera"] if info else ""}
+        if info and info["labels"]:
+            old = json.loads(row["labels"])
+            values["labels"] = old + [x for x in info["labels"] if x not in old]
+        if info and info["rating"] and not row["rating"]:
+            values["rating"] = info["rating"]
+        when = info["taken"] if info else None
+        if not when and abs(row["taken"] - row["mtime"] / 10**9) < 1:
+            when = grouping.date_in_name(row["name"], row["taken"])
+        if when:
+            values["taken"] = when
+        return values
 
     def scan_folder(self, folder, files=None):
         if files is None:               # one folder that changed: new subfolders are looked at too
@@ -144,12 +196,15 @@ class Indexer:
             if self.read(path, st, row):
                 fresh[path] = row is None
         self.lib.set_missing([r["id"] for r in rows.values() if not os.path.exists(r["path"])])
-        for path, info in metadata.read(list(fresh)).items():
-            row = self.lib.by_path(path)
+        found = metadata.read(list(fresh))
+        for path in fresh:
+            row, info = self.lib.by_path(path), found.get(path)
             if not row:
                 continue
-            values = {"taken": info["taken"]} if info["taken"] else {}
-            if info["ours"] and info["text"]:
+            values = self.details(row, info)
+            if not info:
+                pass
+            elif info["ours"] and info["text"]:
                 if fresh[path]:         # described before, maybe on another computer
                     values.update(caption=info["text"], state=DESCRIBED, written=WRITTEN,
                                   tags=[t.split(" ×")[0].strip().lower()
@@ -165,7 +220,7 @@ class Indexer:
         self.lib.set_meta("reading", path)
         image, w, h = pictures.load(path, pictures.THUMB_SIDE)
         values = {"ino": st.st_ino, "size": st.st_size, "mtime": st.st_mtime_ns, "missing": 0,
-                  "width": w, "height": h, "shown": int(bool(image) and min(w, h) >= pictures.MIN_SIDE)}
+                  "width": w, "height": h, "shown": int(bool(image) and min(w, h) >= self.min_side)}
         if values["shown"]:
             values["print"] = pictures.fingerprint(image)
             values["colours"] = pictures.colours(image)
@@ -174,6 +229,8 @@ class Indexer:
                 values.update(taken=st.st_mtime, state=NEW, tries=0, written=WRITE_PENDING, tags=[],
                               caption="", read_text="", user_text="")
             image.save(str(pictures.thumb_file(image_id)), "JPEG", 85)
+        elif not image:                 # width 0: judge_sizes() leaves it alone
+            values.update(width=0, height=0)
         self.lib.update(image_id, **values)
         self.lib.set_meta("reading", "")
         return bool(values["shown"])
@@ -257,6 +314,12 @@ class Indexer:
         """The description into the file, unless a person already wrote one there."""
         if row["user_text"] or not config.load()["write_metadata"] or not metadata.available():
             return
+        with config.files_lock():
+            self._write(self.lib.get(row["id"]))        # the gallery may have moved it meanwhile
+
+    def _write(self, row):
+        if row is None:
+            return
         path = row["path"]
         try:
             st = os.stat(path)
@@ -280,14 +343,16 @@ class Indexer:
             else:
                 app.processEvents()
 
-        next_scan = 0
-        skipped = None
+        next_scan, seen = 0, None
         while True:
             events()
-            skip = config.load()["skip_folders"]
-            if time.time() >= next_scan or skip != skipped:
-                skipped = skip
+            settings = config.load()
+            # looks at once when the places changed, or when the gallery asks for it
+            wanted = [settings[k] for k in ("where", "folders", "skip_folders", "min_side")] + [self.lib.get_meta("look")]
+            if time.time() >= next_scan or wanted != seen:
+                seen = wanted
                 self.scan_all(events)
+                self.read_details(events)
                 next_scan = time.time() + RESCAN
                 if metadata.available() and config.load()["write_metadata"]:
                     for row in self.lib.to_write():      # described when ExifTool was not there
