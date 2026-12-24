@@ -67,7 +67,7 @@ def _hf(repo, revision, name, size, sha256):
 MODELS = {
     "qwen3.5-2b": {
         "family": "qwen", "name": "Qwen 3.5 2B", "params": "2B", "badge": "BALANCED",
-        "desc": "Short sentences about the photo, in your language.",
+        "desc": "Short sentences about the photo, in English; you search in your language.",
         "hw": "RAM: 4 GB free  |  GPU: optional  |  On an old laptop: 2-6 minutes per photo",
         "files": {
             "model.gguf": _hf("unsloth/Qwen3.5-2B-GGUF", "f6d5376be1edb4d416d56da11e5397a961aca8ae",
