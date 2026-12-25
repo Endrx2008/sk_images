@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Enrico Miot (EndrX)
 # Licensed under GNU GPL v3 or later — see the LICENSE file or <https://www.gnu.org/licenses/>
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The library: every known picture, its description, the albums. One SQLite file, written by the
+"""The library: every known picture, what the user wrote about it, the albums. One SQLite file, written by the
 indexer (pictures) and by the gallery (albums); albums hold pictures by id, so they survive a move."""
 
 import json
@@ -10,20 +10,17 @@ import re
 import sqlite3
 import time
 
-from . import translate
+from . import sight
 from .config import DB_FILE
 
-NEW, DESCRIBED, FAILED = 0, 1, 2       # images.state
-WRITE_PENDING, WRITTEN, NOT_WRITABLE = 0, 1, 2   # images.written
+UNSEEN, SEEN, UNREADABLE = 0, 1, 2     # images.seen: whether its numbers are in library.sight
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS images(
     id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, dir TEXT NOT NULL, name TEXT NOT NULL,
     ino INTEGER, size INTEGER, mtime INTEGER, width INTEGER DEFAULT 0, height INTEGER DEFAULT 0,
     taken REAL DEFAULT 0, shown INTEGER DEFAULT 1, missing REAL DEFAULT 0,
-    print TEXT DEFAULT '', colours BLOB DEFAULT x'', caption TEXT DEFAULT '', user_text TEXT DEFAULT '',
-    read_text TEXT DEFAULT '', tags TEXT DEFAULT '[]', state INTEGER DEFAULT 0, tries INTEGER DEFAULT 0,
-    written INTEGER DEFAULT 0);
+    print TEXT DEFAULT '', colours BLOB DEFAULT x'', user_text TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS images_dir ON images(dir);
 CREATE INDEX IF NOT EXISTS images_ino ON images(ino);
 CREATE TABLE IF NOT EXISTS albums(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
@@ -32,12 +29,6 @@ CREATE TABLE IF NOT EXISTS album_items(
     image INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE,
     pos INTEGER NOT NULL, PRIMARY KEY(album, image));
 CREATE TABLE IF NOT EXISTS smart(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, query TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS looks(
-    image INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE, n INTEGER NOT NULL,
-    text TEXT NOT NULL, tags TEXT DEFAULT '[]', read_text TEXT DEFAULT '', PRIMARY KEY(image, n));
-CREATE TABLE IF NOT EXISTS vectors(
-    image INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE, n INTEGER NOT NULL,
-    data BLOB NOT NULL, scale REAL NOT NULL, PRIMARY KEY(image, n));
 CREATE TABLE IF NOT EXISTS operations(
     id INTEGER PRIMARY KEY, time REAL NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL,
     state TEXT NOT NULL, folders TEXT DEFAULT '[]');
@@ -47,50 +38,29 @@ CREATE TABLE IF NOT EXISTS moves(
     PRIMARY KEY(op, n));
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
-# images.caption is the first description, the one that is shown; `looks` has the others, from 2 on.
-# vectors: of the user's words (n 0), of the first description (1) and of the others
 _WORDS = """CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(
-    name, caption, user_text, read_text, tags, more, tokenize="unicode61 remove_diacritics 2")"""
+    name, user_text, tags, tokenize="unicode61 remove_diacritics 2")"""
 # added after 1.0: put into older libraries when they are opened. camera NULL = its file was not asked yet
 _NEW_COLUMNS = {"favourite": "INTEGER DEFAULT 0", "rating": "INTEGER DEFAULT 0", "labels": "TEXT DEFAULT '[]'",
-                "camera": "TEXT", "hidden": "INTEGER DEFAULT 0", "looks": "INTEGER DEFAULT 1"}
+                "camera": "TEXT", "hidden": "INTEGER DEFAULT 0", "seen": "INTEGER DEFAULT 0"}
 _VISIBLE = "shown=1 AND missing=0 AND hidden=0"
 _VOWELS = "aeiou"
 
 
-_PLURALS = {"man": "men", "woman": "women", "child": "children", "person": "people", "foot": "feet", "tooth": "teeth",
-            "leaf": "leaves", "knife": "knives", "wolf": "wolves", "mouse": "mice", "goose": "geese", "shelf": "shelves"}
-
-
-def _english(text):
-    """The forms of an English translation: "strawberry" also finds "strawberries"."""
-    before, last = text.replace("-", " ").replace("'", " ").rpartition(" ")[::2]
-    forms = [last, _PLURALS.get(last) or (last[:-1] + "ies" if last[-1:] == "y" else last + "s"), last + "es"]
-    if last[-1:] == "s" and last[-2:] != "ss":
-        forms.append(last[:-1])
-    return [f'"{(before + " " + f).strip()}"' for f in forms]
-
-
 def match_expression(text):
-    """What the user typed -> an FTS5 query: every word must be there, as it was written or in English
-    (translate.py). The last word may be unfinished; singular and plural of the languages that change
-    the last vowel (or add an s) match each other: "gatti" finds "gatto"."""
-    words = translate.words(text)
+    """What the user typed -> an FTS5 query: every word must be there. The last word may be unfinished;
+    singular and plural of the languages that change the last vowel (or add an s) match each other:
+    "gatti" finds "gatto"."""
+    words = re.findall(r"\w+", text.lower())
     out = []
-    for i, (w, found) in enumerate(words):
-        if " " in w:                    # words that mean something together: "luna di miele"
-            out.append("(" + " OR ".join([f'"{w}"'] + [f for x in found for f in _english(x)]) + ")")
-            continue
+    for i, w in enumerate(words):
         forms = [f'"{w}"*' if i == len(words) - 1 or len(w) > 4 else f'"{w}"']
-        if found:                       # "pane" is not the beginning of the English "panel"
-            forms = [f'"{w}"', "{name user_text} : " + forms[0]]
         if len(w) >= 4 and w.isalpha():
             stem = w[:-1]
             if w[-1] in _VOWELS:
                 forms += [f'"{stem}{v}"' for v in _VOWELS if v != w[-1]] + [f'"{w}s"']
             elif w[-1] == "s":
                 forms.append(f'"{stem}"')
-        forms += [f for x in found for f in _english(x)]
         out.append("(" + " OR ".join(forms) + ")")
     return " AND ".join(out)
 
@@ -107,6 +77,7 @@ def name_group(name):
 class Library:
     def __init__(self, path=DB_FILE):
         self.path = path
+        self.sight = sight.Store(path.with_suffix(".sight"))
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, timeout=20)
         path.chmod(0o600)               # what is in the photos concerns only their owner
@@ -128,7 +99,7 @@ class Library:
     def _words_table(self):
         """Makes the table of the words, again when it is the one of an older version."""
         def ready():
-            return "more" in {r["name"] for r in self.db.execute("PRAGMA table_info(words)")}
+            return [r["name"] for r in self.db.execute("PRAGMA table_info(words)")] == ["name", "user_text", "tags"]
         if ready():
             return
         self.db.execute("BEGIN IMMEDIATE")
@@ -141,12 +112,8 @@ class Library:
                 self._put_words(r)
 
     def _put_words(self, r):
-        more = self.looks(r["id"])
-        self.db.execute("INSERT INTO words(rowid,name,caption,user_text,read_text,tags,more) VALUES(?,?,?,?,?,?,?)",
-                        (r["id"], r["name"], r["caption"], r["user_text"],
-                         " ".join([r["read_text"]] + [x["read_text"] for x in more]),
-                         " ".join(json.loads(r["tags"]) + json.loads(r["labels"])),
-                         "\n".join(x["text"] + " " + " ".join(json.loads(x["tags"])) for x in more)))
+        self.db.execute("INSERT INTO words(rowid,name,user_text,tags) VALUES(?,?,?,?)",
+                        (r["id"], r["name"], r["user_text"], " ".join(json.loads(r["labels"]))))
 
     def close(self):
         self.db.close()
@@ -176,20 +143,11 @@ class Library:
         if "path" in values:
             folder, values["name"] = values["path"].rsplit("/", 1)
             values["dir"] = folder or "/"
-        for key in ("tags", "labels"):
-            if key in values:
-                values[key] = json.dumps(values[key], ensure_ascii=False)
+        if "labels" in values:
+            values["labels"] = json.dumps(values["labels"], ensure_ascii=False)
         with self.db:
             self.db.execute(f"UPDATE images SET {','.join(k + '=?' for k in values)} WHERE id=?",
                             (*values.values(), image_id))
-            if "state" in values:       # another first description: the others go with the old one
-                self.db.execute("UPDATE images SET looks=1 WHERE id=?", (image_id,))
-                self.db.execute("DELETE FROM looks WHERE image=?", (image_id,))
-                self.db.execute("DELETE FROM vectors WHERE image=? AND n>0", (image_id,))
-            if "caption" in values:
-                self.db.execute("DELETE FROM vectors WHERE image=? AND n=1", (image_id,))
-            if "user_text" in values or "labels" in values:
-                self.db.execute("DELETE FROM vectors WHERE image=? AND n=0", (image_id,))
             self._words_again(image_id)
 
     def _words_again(self, image_id):
@@ -198,53 +156,30 @@ class Library:
         if r["shown"]:
             self._put_words(r)
 
-    # ── the other descriptions, and what they mean ──
-    def looks(self, image_id):
-        return self.db.execute("SELECT * FROM looks WHERE image=? ORDER BY n", (image_id,)).fetchall()
+    # ── what the model saw ──
+    def unseen(self, most):
+        """The newest pictures that were not looked at yet."""
+        return self.db.execute(f"SELECT * FROM images WHERE {_VISIBLE} AND seen=? ORDER BY taken DESC LIMIT ?",
+                               (UNSEEN, most)).fetchall()
 
-    def add_look(self, image_id, n, text="", tags=(), read_text=""):
-        """Description n (from 2 on); without text it only counts as done."""
+    def set_seen(self, found, unreadable=()):
+        """found: {picture: its numbers}"""
+        if found:
+            self.sight.put(found)
         with self.db:
-            if text or read_text:
-                self.db.execute("INSERT OR REPLACE INTO looks VALUES(?,?,?,?,?)",
-                                (image_id, n, text, json.dumps(list(tags), ensure_ascii=False), read_text))
-                self.db.execute("DELETE FROM vectors WHERE image=? AND n=?", (image_id, n))
-            self.db.execute("UPDATE images SET looks=?, tries=0 WHERE id=?", (n, image_id))
-            self._words_again(image_id)
+            self.db.executemany("UPDATE images SET seen=? WHERE id=?",
+                                [(SEEN, i) for i in found] + [(UNREADABLE, i) for i in unreadable])
 
-    def without_vector(self, most):
-        """[(picture, n, text)] to be turned into vectors. The text that was read in a picture may be
-        private: it is not among them."""
-        rows = self.db.execute(f"""
-            SELECT id, n, text, labels FROM (
-                SELECT id, 0 AS n, user_text AS text, labels FROM images
-                    WHERE {_VISIBLE} AND (user_text<>'' OR labels<>'[]')
-                UNION ALL SELECT id, 1, caption, '[]' FROM images WHERE {_VISIBLE} AND caption<>''
-                UNION ALL SELECT id, looks.n, looks.text, '[]' FROM looks JOIN images ON images.id=looks.image
-                    WHERE {_VISIBLE} AND looks.text<>'') AS said
-            WHERE NOT EXISTS (SELECT 1 FROM vectors WHERE vectors.image=said.id AND vectors.n=said.n) LIMIT ?""",
-                               (most,)).fetchall()
-        return [(r["id"], r["n"], ", ".join(x for x in [r["text"]] + json.loads(r["labels"]) if x)) for r in rows]
-
-    def put_vectors(self, rows):
-        """[(picture, n, bytes, scale)]"""
+    def see_again(self):
+        """After a change of the model, or when the file with the numbers is lost."""
         with self.db:
-            self.db.executemany("INSERT OR REPLACE INTO vectors SELECT ?,?,?,? WHERE EXISTS"
-                                " (SELECT 1 FROM images WHERE id=?)", [(*r, r[0]) for r in rows])
+            self.db.execute("UPDATE images SET seen=?", (UNSEEN,))
 
-    def vectors(self):
-        """[(picture, bytes, scale)]"""
-        return [tuple(r) for r in self.db.execute("SELECT image, data, scale FROM vectors JOIN images ON"
-                                                  f" images.id=vectors.image WHERE {_VISIBLE}")]
-
-    def drop_vectors(self):
-        with self.db:
-            self.db.execute("DELETE FROM vectors")
-
-    def some(self, ids):
-        """The visible pictures among `ids`, in that order."""
+    def some(self, ids, seen=False):
+        """The visible pictures among `ids`, in that order. seen: only those whose numbers are good."""
         rows = (self.get(i) for i in ids)
-        return [r for r in rows if r and r["shown"] and not r["missing"] and not r["hidden"]]
+        return [r for r in rows if r and r["shown"] and not r["missing"] and not r["hidden"]
+                and (not seen or r["seen"] == SEEN)]
 
     def get(self, image_id):
         return self.db.execute("SELECT * FROM images WHERE id=?", (image_id,)).fetchone()
@@ -275,30 +210,9 @@ class Library:
             self.db.executemany("DELETE FROM images WHERE id=?", [(i,) for i in ids])
         return ids
 
-    def next_to_describe(self, looks=1):
-        """Every picture gets its first description before any gets its second."""
-        return (self.db.execute(f"SELECT * FROM images WHERE {_VISIBLE} AND state=? ORDER BY taken DESC LIMIT 1",
-                                (NEW,)).fetchone()
-                or self.db.execute(f"SELECT * FROM images WHERE {_VISIBLE} AND state=? AND looks<?"
-                                   " ORDER BY looks, taken DESC LIMIT 1", (DESCRIBED, looks)).fetchone())
-
-    def to_look_again(self, looks):
-        """How many pictures have less than `looks` descriptions."""
-        return self.db.execute(f"SELECT COUNT(*) FROM images WHERE {_VISIBLE} AND state=? AND looks<?",
-                               (DESCRIBED, looks)).fetchone()[0]
-
-    def describe_again(self, ids):
-        """The next run of the indexer makes new descriptions (after a change of model)."""
-        for i in ids:
-            self.update(i, state=NEW, tries=0, written=WRITE_PENDING)
-
-    def to_write(self):
-        return self.db.execute(f"SELECT * FROM images WHERE {_VISIBLE} AND state=? AND written=? AND caption<>''"
-                               " AND user_text=''", (DESCRIBED, WRITE_PENDING)).fetchall()
-
     def counts(self):
-        """(pictures, still to describe)"""
-        return tuple(self.db.execute(f"SELECT COUNT(*), COALESCE(SUM(state={NEW}),0) FROM images WHERE {_VISIBLE}")
+        """(pictures, still to look at)"""
+        return tuple(self.db.execute(f"SELECT COUNT(*), COALESCE(SUM(seen={UNSEEN}),0) FROM images WHERE {_VISIBLE}")
                      .fetchone())
 
     # ── pictures (gallery) ──
@@ -309,10 +223,10 @@ class Library:
         query = match_expression(text)
         if not query:
             return []
-        # best match first; a word of the description counts more than one of the file name
+        # best match first; a word of the user counts more than one of the file name
         return self.db.execute(
             f"SELECT images.* FROM words JOIN images ON images.id=words.rowid WHERE words MATCH ? AND {_VISIBLE}"
-            " ORDER BY bm25(words, 2, 4, 4, 1, 3, 1.5), taken DESC", (query,)).fetchall()
+            " ORDER BY bm25(words, 2, 4, 3), taken DESC", (query,)).fetchall()
 
     def hidden(self):
         return self.db.execute("SELECT * FROM images WHERE shown=1 AND missing=0 AND hidden=1"

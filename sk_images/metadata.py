@@ -37,7 +37,7 @@ def _run(args, timeout):
 
 
 def read(paths):
-    """{path: {"text": description, "ours": written by sk_images, "taken": time or None,
+    """{path: {"text": description, "ours": made by an older version of sk_images, "taken": time or None,
     "camera": name or "", "labels": [tags], "rating": 0 to 5}}"""
     paths = [p for p in paths if "\n" not in p and "\r" not in p]
     out = {}
@@ -112,20 +112,6 @@ def can_write(path):
     return (os.path.splitext(path)[1].lower() in WRITABLE and "\n" not in path and "\r" not in path
             and st.st_uid == os.getuid() and st.st_nlink == 1
             and os.access(path, os.W_OK) and os.access(os.path.dirname(path), os.W_OK))
-
-
-def write(path, text):
-    """True when the description is in the file. ExifTool writes a new file and then puts it in the
-    place of the old one, so the picture can't be left half written; its date does not change (-P)."""
-    text = " ".join(text.split())
-    args = ["-overwrite_original", "-P", "-charset", "filename=utf8", "-charset", "exif=utf8",
-            f"-XMP-dc:Description={text}", f"-XMP-photoshop:CaptionWriter={WRITER}"]
-    if os.path.splitext(path)[1].lower() in EXIF_TYPES:
-        args.append(f"-EXIF:ImageDescription={text}")
-    try:
-        return _run(args + [path], 120).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
 
 
 def write_person(path, description=None, rating=None, add=(), remove=()):

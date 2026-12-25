@@ -1,5 +1,5 @@
 [Unit]
-Description=sk_images: finds and describes the pictures (SKAI, on this computer only)
+Description=sk_images: finds and looks at the pictures (SKAI, on this computer only)
 
 [Service]
 ExecStart=/usr/bin/python3 "@MAIN@" --index

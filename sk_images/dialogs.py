@@ -10,10 +10,10 @@ import time
 from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QMessageBox, QProgressDialog, QPushButton, QSpinBox, QTreeWidget,
-                               QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMessageBox, QProgressDialog,
+                               QPushButton, QSpinBox, QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import config, grouping, organizer, pictures
+from . import config, grouping, organizer, pictures, sight
 from .i18n import date, t
 from .library import Library
 from .organizer import COPY, MOVE, OK, PROBLEM, RENAME, TRASH
@@ -75,9 +75,10 @@ def count(n):
     return t("1 picture") if n == 1 else t("{n} pictures", n=n)
 
 
-def work_on_files(parent, lib, title, work, finished):
+def work_on_files(parent, lib, title, work, finished, begins=lambda job: None):
     """Runs work(library, progress, cancelled) with a window that shows how far it is. "Stop" ends after
-    the file that is being moved. finished(result) comes when it is over, also after a stop."""
+    the file that is being moved. finished(result) comes when it is over, also after a stop.
+    begins(job) is called before it starts: a quick one can be over before this returns."""
     wait = QProgressDialog(title, t("Stop"), 0, 0, parent)
     wait.setWindowTitle(title)
     wait.setWindowModality(Qt.WindowModality.WindowModal)
@@ -102,6 +103,7 @@ def work_on_files(parent, lib, title, work, finished):
     wait.canceled.connect(lambda: stop.append(1))
     job.done.connect(over)
     job.broke.connect(lambda why: (over(None), tell(parent, title, t("It did not work."), why)))
+    begins(job)
     job.start()
     return job
 
@@ -572,6 +574,150 @@ class Copies(QDialog):
             self.job.wait()
         super().done(code)
 
+
+
+class Albums(QDialog):
+    """Albums by what is in the pictures: the user writes their names, looks at what the gallery proposes
+    and unticks what is wrong. `answer`: [(name, [ids])]. No file moves."""
+
+    def __init__(self, parent, lib):
+        super().__init__(parent)
+        self.lib, self.job, self.found, self.out, self.answer = lib, None, {}, {}, []
+        self.setWindowTitle(t("Albums by content"))
+        self.resize(940, 660)
+        col = QVBoxLayout(self)
+        col.setContentsMargins(18, 16, 18, 16)
+        hint = QLabel(t("Write the albums you want, separated by commas. The gallery proposes the pictures of each one: "
+                        "untick those that do not belong there. The files stay where they are."))
+        hint.setWordWrap(True)
+        col.addWidget(hint)
+        line = QHBoxLayout()
+        self.names = QLineEdit()
+        self.names.setPlaceholderText(t("sea, mountains, dogs, birthday cake"))
+        self.names.returnPressed.connect(self._look)
+        line.addWidget(self.names, 1)
+        self.sure = QComboBox()
+        for text, value in ((t("Only the surest"), sight.SURE), (t("Normal"), sight.NORMAL), (t("More pictures, more mistakes"), sight.WIDE)):
+            self.sure.addItem(text, value)
+        self.sure.setCurrentIndex(1)
+        line.addWidget(self.sure)
+        self.search = QPushButton(t("Propose"))
+        self.search.setAutoDefault(False)
+        self.search.clicked.connect(self._look)
+        line.addWidget(self.search)
+        col.addLayout(line)
+        self.one = QCheckBox(t("Every picture only in the album it fits best"))
+        col.addWidget(self.one)
+        both = QSplitter()
+        self.list = QListWidget()
+        self.list.currentRowChanged.connect(self._show)
+        self.list.itemChanged.connect(lambda _i: self._sum())
+        both.addWidget(self.list)
+        self.pictures = QListWidget()
+        self.pictures.setViewMode(QListView.ViewMode.IconMode)
+        self.pictures.setResizeMode(QListView.ResizeMode.Adjust)
+        self.pictures.setMovement(QListView.Movement.Static)
+        self.pictures.setIconSize(QSize(130, 130))
+        self.pictures.setSpacing(6)
+        self.pictures.itemChanged.connect(self._ticked)
+        both.addWidget(self.pictures)
+        both.setSizes([230, 680])
+        col.addWidget(both, 1)
+        foot = QHBoxLayout()
+        self.summary = QLabel()
+        self.summary.setObjectName("muted")
+        foot.addWidget(self.summary, 1)
+        cancel = QPushButton(t("Cancel"))
+        cancel.setAutoDefault(False)
+        cancel.clicked.connect(self.reject)
+        self.go = QPushButton(t("Make the albums"))
+        self.go.setObjectName("primary")
+        self.go.setAutoDefault(False)
+        self.go.setEnabled(False)
+        self.go.clicked.connect(self._make)
+        foot.addWidget(cancel)
+        foot.addWidget(self.go)
+        col.addLayout(foot)
+
+    def _look(self):
+        names = list({x.casefold(): x for x in (" ".join(x.split()) for x in self.names.text().split(",")) if x}.values())
+        if not names or self.job is not None:
+            return
+        self.search.setEnabled(False)
+        self.summary.setText(t("Comparing the pictures…"))
+        path, sure, one = self.lib.path, self.sure.currentData(), self.one.isChecked()
+
+        def work(_job):
+            lib = Library(path)
+            try:
+                return sight.albums(lib, names, sure, one)
+            finally:
+                lib.close()
+        self.job = Job(work, self)
+        self.job.finished.connect(lambda: (setattr(self, "job", None), self.search.setEnabled(True)))
+        self.job.done.connect(self._proposed)
+        self.job.broke.connect(self.summary.setText)
+        self.job.start()
+
+    def _proposed(self, found):
+        self.found, self.out = found, {name: set() for name in found}
+        self.list.blockSignals(True)
+        self.list.clear()
+        for name, rows in found.items():
+            item = QListWidgetItem(f"{name}  {len(rows)}")
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if rows else Qt.CheckState.Unchecked)
+            self.list.addItem(item)
+        self.list.blockSignals(False)
+        self.list.setCurrentRow(0)
+        self._show(0)
+        self._sum()
+
+    def _name(self):
+        item = self.list.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+    def _show(self, _row):
+        name = self._name()
+        self.pictures.blockSignals(True)
+        self.pictures.clear()
+        for r in self.found.get(name, ())[:MOST]:
+            item = QListWidgetItem(QIcon(QPixmap(str(pictures.thumb_file(r["id"])))), "")
+            item.setToolTip(r["name"])
+            item.setData(Qt.ItemDataRole.UserRole, r["id"])
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked if r["id"] in self.out[name] else Qt.CheckState.Checked)
+            self.pictures.addItem(item)
+        self.pictures.blockSignals(False)
+
+    def _ticked(self, item):
+        out, i = self.out[self._name()], item.data(Qt.ItemDataRole.UserRole)
+        out.discard(i) if item.checkState() == Qt.CheckState.Checked else out.add(i)
+        self._sum()
+
+    def _chosen(self):
+        names = [self.list.item(n).data(Qt.ItemDataRole.UserRole) for n in range(self.list.count())
+                 if self.list.item(n).checkState() == Qt.CheckState.Checked]
+        found = [(name, [r["id"] for r in self.found[name] if r["id"] not in self.out[name]]) for name in names]
+        return [(name, ids) for name, ids in found if ids]
+
+    def _sum(self):
+        chosen = self._chosen()
+        more = [n for n, rows in self.found.items() if len(rows) > MOST]
+        self.summary.setText(t("Albums: {n}, with {what}", n=len(chosen), what=count(len({i for _n, ids in chosen for i in ids})))
+                             + ("  ·  " + t("only the first {n} of an album are shown, all go into it", n=MOST) if more else ""))
+        self.go.setEnabled(bool(chosen))
+
+    def _make(self):
+        self.answer = self._chosen()
+        self.accept()
+
+    def done(self, code):
+        if self.job is not None:
+            self.job.requestInterruption()
+            self.job.wait()
+        super().done(code)
 
 
 class History(QDialog):

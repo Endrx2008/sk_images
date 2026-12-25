@@ -1,28 +1,19 @@
 # sk_images: la galleria di foto di Skorpion OS
 
 La galleria di [Skorpion OS](https://github.com/Endrx2008/skorpion_os): trova tutte le immagini del
-computer, SKAI le descrive in poche parole e tu le cerchi per **quello che contengono**, non solo per
-nome: "cane", "spiaggia", "cartello rosso". Tutto avviene su questo computer. *English: [README.md](README.md).*
+computer e tu le cerchi per **quello che contengono**, non solo per nome: "cane", "spiaggia", "cena in riva al mare",
+nella tua lingua. Tutto avviene su questo computer. *English: [README.md](README.md).*
 
 ## Installazione
 
 ```sh
-sh install-deps.sh     # PySide6, ExifTool, plugin Qt per WebP, TIFF, HEIC, AVIF (apt o pacman)
+sh install-deps.sh     # PySide6, ExifTool, plugin Qt (apt o pacman)
 sh install.sh          # voce di menu "SKAI Immagini" e indicizzatore a ogni login
 ```
 
-Per le descrizioni serve un **modello di visione**: si sceglie nella procedura guidata di SKAI, tra i modelli
-secondari come quello di embedding, oppure in SKAI Manager (Alt + F9), scheda MODELS. Senza modello la galleria
-funziona lo stesso e cerca per nome. Le famiglie sono tre:
-
-| Famiglia | Modelli | Com'è |
-|---|---|---|
-| Qwen 3.5 | 2B, 4B, 9B (da 1,9 a 6,6 GB) | scrive frasi; vuole un PC recente, meglio con scheda grafica |
-| Gemma 4 | E2B, E4B, 12B (da 3,4 a 7,4 GB) | scrive frasi |
-| Mirage | 51M (22 MB) | elenca quello che vede, con qualche errore; il più veloce, per PC leggeri |
-
-In SKAI Manager ci sono anche l'interruttore del motore di visione (scheda ON / OFF, separato da Ollama) e la
-scelta del modello (scheda APPS). Dopo un cambio di modello: tasto destro sulle foto, *Descrivi di nuovo*.
+La ricerca per contenuto usa il modello di visione di SKAI: lo scarica la procedura guidata o
+[SKAI Manager](https://github.com/Endrx2008/skai_manager) (*Modelli*), 1,5 GB, con quello che gli serve per funzionare. La
+galleria non scarica niente. Senza il modello funziona e cerca nomi, etichette e descrizioni.
 
 `sh install.sh --remove` toglie il programma. Per tutti gli utenti: copia la cartella in un posto di root
 (es. `/usr/lib/sk_images`) e da lì esegui `sudo sh install.sh --system`.
@@ -36,18 +27,19 @@ Lavora in due modi, e l'elenco a sinistra li tiene separati.
 - **Foto**: tutte, sotto i loro giorni, mesi o anni. La data è quella della fotocamera, altrimenti quella nel nome del
   file (`IMG_20260704_101112`, `Schermata del 2026-07-04`, `IMG-20260704-WA0001`), altrimenti quella del file.
 - **Preferiti** (F), **stelle** (da 1 a 5), **etichette** (T) e descrizioni tue.
-- **Gruppi** che la galleria forma da sola: per nome (`Mare 01.jpg`, `Mare 02.jpg`), contenuto, somiglianza, evento,
+- **Gruppi** che la galleria forma da sola: per nome (`Mare 01.jpg`, `Mare 02.jpg`), etichette, somiglianza, evento,
   mese, anno, cartella, fotocamera, tipo (schermate, chat, fotocamera…) o formato.
 - **Copie**: file uguali e scatti quasi uguali. *Scegli cosa eliminare* spunta solo i file uguali fino all'ultimo byte, e
   uno per gruppo resta sempre.
 - **Album** che riempi trascinando, e album che si riempiono da soli (*Filtra*, *Salva come album che si riempie da solo*).
-- **Ricerca** in nomi, etichette, descrizioni e testo che si legge nelle immagini; "gatti" trova anche "gatto".
-  Con un modello di embedding va anche per significato: "felino" trova un leone (vedi sotto).
+- **Ricerca** in nomi, etichette e descrizioni tue, poi in quello che le immagini mostrano (vedi sotto).
+- **Album per contenuto**: scrivi i nomi ("mare, cani, torta di compleanno"), la galleria propone le immagini di ognuno,
+  togli la spunta a quelle sbagliate e confermi.
 
 **Sul disco** (i file veri):
 
 - **Cartelle sul disco**: le cartelle vere. Le immagini trascinate su una vengono spostate lì.
-- **Organizza sul disco**: crea cartelle vere dai gruppi, oppure con una regola: anno e mese, evento, nome, contenuto,
+- **Organizza sul disco**: crea cartelle vere dai gruppi, oppure con una regola: anno e mese, evento, nome, etichetta (`{content}`),
   fotocamera, tipo, o una tua come `{year}/{camera}`. Sposta, copia o solo rinomina (`{date} {number}`).
 - **Importa** da una cartella, una fotocamera o una chiavetta: le immagini che la galleria ha già restano fuori.
 - **Cestino**, ed **esportazione** di copie più piccole senza i dati scritti nel file.
@@ -63,7 +55,7 @@ Lavora in due modi, e l'elenco a sinistra li tiene separati.
 5. Si può **tornare indietro** (Ctrl + Z, o *Operazioni sui file* nel menu), anche dopo un'interruzione a metà.
 
 I file legati a un'immagine (`.xmp`, raw, il video di una foto animata) la seguono. Niente viene eliminato per sempre: va
-nel cestino del sistema. Un'immagine spostata tiene album, stelle e descrizione.
+nel cestino del sistema. Un'immagine spostata tiene album, stelle ed etichette, e non viene guardata di nuovo.
 
 F1 mostra i tasti, Ctrl + , le impostazioni: tema, lingua (italiano, inglese), dove guardare, titoli, clic singolo o
 doppio, presentazione, regole per cartelle e nomi, cosa scrivere nei file.
@@ -80,61 +72,36 @@ HEIC, AVIF e JPEG XL), tranne:
 
 *Impostazioni, Libreria* cambia tutto questo: solo alcune cartelle, cartelle in più (altri dischi), un altro lato minimo.
 
-Le immagini nuove si vedono dopo pochi secondi. La descrizione arriva dopo, una foto alla volta con la
-priorità più bassa: con Mirage fino a una ventina di secondi per foto, con le altre famiglie molto di più su un
-PC senza scheda grafica, quindi con migliaia di foto la prima volta servono ore o giorni. Riprende da dove era
-rimasta, e si ferma a batteria o quando la memoria libera non basta per il modello.
+Le immagini nuove si vedono dopo pochi secondi.
 
-## La descrizione
+## Ricerca per contenuto
 
-Al massimo 30 parole, in inglese, una frase con Qwen e Gemma, un elenco con Mirage
-(*Street: tree ×2, green grass, red sign; clear, day*). Tutti i modelli a volte sbagliano, quelli
-piccoli più spesso.
+Fa tutto un solo modello, [SigLIP 2](https://huggingface.co/google/siglip2-base-patch32-256): trasforma immagini e parole di
+molte lingue in numeri che si possono confrontare.
 
-### Sempre in inglese
+1. **Una volta per immagine**, in sottofondo e con la priorità più bassa, l'indicizzatore la guarda e tiene 768 numeri.
+   Riprende da dove era rimasto, e si ferma a batteria o quando la memoria non basta.
+2. **Quando cerchi**, solo le tue parole diventano numeri e vengono confrontate con quelli già pronti. Nessuna immagine
+   viene aperta.
 
-Ogni modello di visione conosce meglio l'inglese, quindi tutti descrivono in inglese; si traducono invece le ricerche.
-Insieme al modello di visione arriva il dizionario della tua lingua (italiano, tedesco, francese, spagnolo, olandese,
-polacco): "macchina" trova *vintage car*. Si scarica una volta da [FreeDict](https://freedict.org), viene controllato e
-tenuto senza gli insulti in `~/.local/share/sk_images/words`; solo quella lingua, e nessuno fa parte di questo programma. I
-dizionari sono liberi, con le licenze date da FreeDict (GPL, AGPL o CC BY-SA 4.0). Parole tue, etichette e nomi dei file si
-trovano come li hai scritti.
+I numeri non stanno nei file delle immagini: sono in `library.sight`, accanto alla libreria, 768 byte per immagine. Seguono
+un file spostato o rinominato, e si rifanno quando l'immagine cambia.
 
-### Più di una
+Misurato su un vecchio processore da portatile (i3-5005U, due core): 0,6 secondi per guardare un'immagine, quindi 10.000 ne
+richiedono quasi due ore, una volta sola. Una ricerca richiede 0,7 secondi per le parole, più 0,03 secondi per il confronto con
+10.000 immagini, 0,3 con 100.000 e 2,6 con un milione. Su 160 foto e 91 ricerche in italiano ha trovato il 60 % delle immagini
+giuste, e il 56 % di quello che mostrava era giusto.
 
-Un'immagine può avere fino a quattro descrizioni, e la ricerca le usa tutte. La prima è quella mostrata e scritta nel
-file; le altre sono nel pannello delle informazioni (I). Ognuna cerca qualcosa di diverso, la più utile per prima:
+Sbaglia: i risultati sono in ordine, prima i più probabili, e tra loro può esserci un'immagine che somiglia soltanto a
+quello che hai scritto. Il testo dentro le immagini non viene letto apposta: una schermata non si trova con una sua frase.
 
-| | Mirage | Qwen, Gemma |
-|---|---|---|
-| 1 | l'immagine intera | cosa mostra |
-| 2 | il centro, da più vicino | sinonimi e categorie |
-| 3 | la parte sinistra | sfondo e cose piccole |
-| 4 | la parte destra | luogo, occasione, stagione, atmosfera |
+## Nei file
 
-Ogni immagine riceve la prima descrizione, solo dopo si passa alle seconde. Quante sono dipende da quanto ne dura una su
-questo computer: fino a 8 secondi 4, fino a 16 secondi 3, fino a 45 secondi 2, altrimenti 1. In *Impostazioni,
-Descrizioni* si sceglie un altro numero.
+Le tue descrizioni, etichette e stelle sono scritte nei metadati del file (XMP, ed EXIF o IPTC dove altri programmi le
+cercano), se *Impostazioni, Ricerca per contenuto* non dice altro. Chi riceve la foto riceve anche quelle; *Esporta copie* le
+lascia fuori. I BMP, i file di altri utenti e quelli con hard link non si modificano.
 
-### Ricerca per significato
-
-Con un **modello di embedding** in Ollama (SKAI Manager, scheda MODELS) la ricerca trova anche le descrizioni che dicono
-la stessa cosa con altre parole. Compaiono sotto un titolo proprio, dopo le immagini che hanno proprio quelle parole. Basta
-il leggero all-MiniLM (46 MB): conosce solo l'inglese, ma in inglese sono sia le descrizioni sia le ricerche tradotte. In
-SKAI Manager, scheda APPS, si sceglie il modello o si spegne. Descrizioni, etichette e ricerche vanno all'Ollama impostato
-in SKAI Manager, di norma quello di questo computer; il testo letto nelle immagini no.
-
-### Nel file
-
-La prima è scritta **nei metadati del file** (XMP `dc:description`, e EXIF `ImageDescription` in JPEG e TIFF), così la
-vedono anche altri programmi. Da sapere:
-
-- chi riceve la foto riceve anche la descrizione; *Impostazioni, Descrizioni* può
-  tenerla solo su questo computer (anche etichette e stelle), ed *Esporta copie* lascia fuori tutto;
-- una descrizione scritta da una persona non viene mai sostituita;
-- il testo che si legge nella foto (schermate, documenti) è tenuto a parte e **non** va nel file: serve solo alla
-  ricerca qui. A Qwen e Gemma è chiesto di non copiarlo nella frase, ma può capitare che citino una parola;
-- i BMP, i file di altri utenti e quelli con hard link non si modificano: la descrizione resta nella galleria.
+Le descrizioni fatte dalle versioni prima della 3.0 restano nei file in cui erano state scritte, ma non si usano più.
 
 Descrizioni, album, etichette, stelle ed elenco delle operazioni sui file sono in
 `~/.local/share/sk_images/library.db`, le miniature in `~/.cache/sk_images`, le impostazioni in
@@ -151,18 +118,15 @@ Descrizioni, album, etichette, stelle ed elenco delle operazioni sui file sono i
 | `sk_images/grouping.py` | le regole dei gruppi, i filtri, le copie |
 | `sk_images/organizer.py` | tutto quello che tocca i file: piano, controlli, spostamento, ripristino |
 | `sk_images/i18n.py`, `i18n_it.py` | la lingua della finestra |
-| `sk_images/indexer.py` | trova le immagini e le fa descrivere |
-| `sk_images/vision.py`, `caption.py` | i modelli; da quello che vedono alla descrizione |
-| `sk_images/words.py`, `translate.py` | scarica il dizionario; le ricerche in inglese |
-| `sk_images/meaning.py` | la ricerca per significato (modello di embedding di Ollama) |
-| `sk_images/metadata.py` | la descrizione dentro il file (ExifTool) |
+| `sk_images/indexer.py` | trova le immagini e le guarda |
+| `sk_images/sight.py` | ricerca per contenuto: il modello, i numeri delle immagini |
+| `sk_images/metadata.py` | le parole dell'utente dentro il file (ExifTool) |
 | `sk_images/library.py`, `similar.py` | archivio, ricerca, album; somiglianza |
-| `sk_images/skai_vision.py`, `skai_settings.py` | copie dei moduli di [skai_manager](https://github.com/Endrx2008/skai_manager): non modificarle qui |
+| `sk_images/skai_settings.py` | copia del modulo di [skai_manager](https://github.com/Endrx2008/skai_manager): non modificarla qui |
 | `tests/` | `python3 -m unittest discover tests` |
 
 ## Licenza
 
 GPL-3.0-or-later, vedi [LICENSE](LICENSE). © 2026 Enrico Miot (EndrX), fondatore e manutentore di Skorpion OS.
-Il modello [Mirage](https://huggingface.co/Cactus-Compute/mirage) e il suo motore sono di Cactus Compute (Apache-2.0).
-[Qwen 3.5](https://huggingface.co/Qwen) è di Alibaba e [Gemma 4](https://huggingface.co/google) di Google (Apache-2.0);
-il loro motore è [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT).
+Il modello è SigLIP 2 di Google (Apache-2.0), nei file ONNX pubblicati da [Immich](https://huggingface.co/immich-app); il suo
+motore è [ONNX Runtime](https://onnxruntime.ai) (MIT).

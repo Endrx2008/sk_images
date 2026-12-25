@@ -6,7 +6,7 @@
 # Puts the gallery into the applications menu and starts the indexer (a user service) at every login.
 #   sh install.sh                  for you only (~/.local/share, ~/.config/systemd/user)
 #   sudo sh install.sh --system    for every user (/usr/share; keep this folder root-owned, e.g. /usr/lib/sk_images)
-#   sh install.sh --remove         (add --system to remove the system-wide copy); photos, descriptions, albums stay
+#   sh install.sh --remove         (add --system to remove the system-wide copy); photos, tags, albums stay
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -27,7 +27,7 @@ if [ "$REMOVE" = 1 ]; then
     if [ "$SCOPE" = --user ]; then systemctl --user disable --now "$UNIT" 2>/dev/null || true
     else systemctl --global disable "$UNIT" 2>/dev/null || true; fi
     rm -f "$APPS/skorpion-sk-images.desktop" "$SKAI_APPS/sk_images.json" "$UNITS/$UNIT"
-    echo "Removed from $DATA. Your photos, their descriptions and the albums are still there."
+    echo "Removed from $DATA. Your photos, tags and albums are still there."
     exit 0
 fi
 mkdir -p "$APPS" "$SKAI_APPS" "$UNITS"
@@ -45,4 +45,4 @@ fi
 echo "Installed: $APPS/skorpion-sk-images.desktop"
 echo "           $SKAI_APPS/sk_images.json"
 echo "           $UNITS/$UNIT"
-echo "The descriptions need the vision model: SKAI Manager (Alt + F9), MODELS tab."
+echo "For the search by content get the vision model in SKAI Manager (MODELS tab)."

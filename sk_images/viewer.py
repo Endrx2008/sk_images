@@ -326,20 +326,12 @@ class InfoPanel(QScrollArea):
         self.text.setTabChangesFocus(True)
         self.text.ended.connect(self._text_ended)
         col.addWidget(self.text)
-        self.author = self._label("", "muted")
-        col.addWidget(self.author)
         col.addWidget(self._label(t("Tags"), "section"))
         self.labels = QLineEdit()
         self.labels.setPlaceholderText(t("family, sea, Rome"))
         self.labels.setToolTip(t("Separate them with commas"))
         self.labels.editingFinished.connect(self._labels_ended)
         col.addWidget(self.labels)
-        self.seen = self._label("", "muted")
-        col.addWidget(self.seen)
-        self.others_title = self._label(t("Other descriptions"), "section")
-        self.others = self._label("")
-        col.addWidget(self.others_title)
-        col.addWidget(self.others)
         col.addWidget(self._label(t("Details"), "section"))
         self.form = QFormLayout()
         self.form.setHorizontalSpacing(12)
@@ -411,7 +403,7 @@ class InfoPanel(QScrollArea):
         self._labels_ended()
         self._leaving = False
 
-    def show_row(self, row, albums=(), others=()):
+    def show_row(self, row, albums=()):
         if self._leaving:
             return
         same = row is not None and self.row is not None and row["id"] == self.row["id"]
@@ -423,17 +415,8 @@ class InfoPanel(QScrollArea):
         self.widget().setEnabled(row is not None)
         self._filling = True
         self.name.setText(row["name"] if row else t("No picture selected"))
-        self.text.setPlainText((row["user_text"] or row["caption"]) if row else "")
-        self.author.setText(t("Written by SKAI: change it and it becomes yours")
-                            if row and row["caption"] and not row["user_text"] else "")
-        self.author.setVisible(bool(self.author.text()))
+        self.text.setPlainText(row["user_text"] if row else "")
         self.labels.setText(", ".join(json.loads(row["labels"])) if row else "")
-        seen = json.loads(row["tags"]) if row else []
-        self.seen.setText(t("SKAI sees: {words}", words=", ".join(seen)) if seen else "")
-        self.seen.setVisible(bool(seen))
-        self.others.setText("\n\n".join(others))
-        self.others.setVisible(bool(others))
-        self.others_title.setVisible(bool(others))
         self.stars.set(row["rating"] if row else 0)
         self._draw_heart()
         known = {}
@@ -472,7 +455,7 @@ class InfoPanel(QScrollArea):
         if self.row is None or self._filling:
             return
         text = " ".join(self.text.toPlainText().split())
-        if text != " ".join((self.row["user_text"] or self.row["caption"]).split()):
+        if text != " ".join(self.row["user_text"].split()):
             self.described.emit(self.row["id"], text)
 
     def _labels_ended(self):

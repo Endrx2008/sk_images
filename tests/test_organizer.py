@@ -286,11 +286,10 @@ class Groups(Disk):
         self.assertIn(("sea", 2), got["name"])
 
     def test_content_once(self):
-        rows = [{"labels": a, "tags": b} for a, b in (("[]", '["dog","sea"]'), ("[]", '["dog"]'),
-                                                      ('["sea"]', '["dog"]'), ("[]", "[]"))]
+        rows = [{"labels": x} for x in ('["dog","sea"]', '["dog"]', '["sea"]', '["dog"]', "[]")]
         self.assertEqual([(t, len(g)) for t, g in grouping.by_content(rows)], [("dog", 3), ("sea", 2)])
         self.assertEqual([(t, len(g)) for t, g in grouping.by_content(rows, once=True)],
-                         [("dog", 2), ("sea", 1), ("Other", 1)])
+                         [("dog", 3), ("sea", 1), ("Other", 1)])
 
     def test_filters(self):
         self.put("a.jpg")

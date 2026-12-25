@@ -43,8 +43,6 @@ IT = {
     "No pictures here yet": "Qui non ci sono ancora immagini", "No copies found": "Nessuna copia trovata",
     "This album is empty: drag pictures onto its name": "Questo album è vuoto: trascina delle immagini sul suo nome",
     "Press F on a picture you like: it comes here": "Premi F su un'immagine che ti piace: arriva qui",
-    "No descriptions yet. They need the vision model (SKAI Manager, Alt + F9), or your own tags.":
-        "Ancora nessuna descrizione. Serve il modello di visione (SKAI Manager, Alt + F9), oppure le tue etichette.",
     "Comparing the pictures…": "Confronto le immagini…", "Search: {text}": "Ricerca: {text}",
     "Similar to {name}": "Simili a {name}",
     # filters, order
@@ -56,7 +54,7 @@ IT = {
     "Biggest files first": "Prima i file più grandi", "Headings: days": "Titoli: giorni", "Headings: months": "Titoli: mesi",
     "Headings: years": "Titoli: anni", "No headings": "Senza titoli",
     # rules
-    "Name": "Nome", "Content": "Contenuto", "Likeness": "Somiglianza", "Event": "Evento", "Month": "Mese",
+    "Name": "Nome", "Likeness": "Somiglianza", "Event": "Evento", "Month": "Mese",
     "Folder": "Cartella", "Camera": "Fotocamera", "Screenshots": "Schermate", "From chats": "Dalle chat",
     "Animations": "Animazioni", "Other pictures": "Altre immagini", "Other": "Altro",
     "Unknown camera": "Fotocamera sconosciuta", "Today": "Oggi", "Yesterday": "Ieri",
@@ -66,7 +64,7 @@ IT = {
     "Light theme": "Tema chiaro", "Dark theme": "Tema scuro",
     "Open with the default program": "Apri con il programma predefinito", "Show in the file manager": "Mostra nel gestore file",
     "Open in the file manager": "Apri nel gestore file", "Find similar": "Trova simili",
-    "Remove from this album": "Togli da questo album", "Add tags…": "Aggiungi etichette…", "Describe again": "Descrivi di nuovo",
+    "Remove from this album": "Togli da questo album", "Add tags…": "Aggiungi etichette…",
     "Hide from the gallery": "Nascondi dalla galleria", "Show in the gallery again": "Mostra di nuovo nella galleria",
     "Files on the disk": "File sul disco", "Rename…": "Rinomina…", "Copy to a folder…": "Copia in una cartella…",
     "Organise into folders…": "Organizza in cartelle…", "Rename the pictures…": "Rinomina le immagini…",
@@ -165,19 +163,7 @@ IT = {
     "The files are not touched. To undo: Settings, Library, Hidden folders.":
         "I file non vengono toccati. Per tornare indietro: Impostazioni, Libreria, Cartelle escluse.",
     # status
-    "looking for pictures…": "cerco immagini…", "{n} still to describe": "{n} ancora da descrivere",
-    "({n} without description)": "({n} senza descrizione)",
-    "Search by content needs the vision model: SKAI Manager (Alt + F9), MODELS tab":
-        "La ricerca per contenuto ha bisogno del modello di visione: SKAI Manager (Alt + F9), scheda MODELS",
-    "The vision model does not start: install it again in SKAI Manager, MODELS tab":
-        "Il modello di visione non parte: reinstallalo in SKAI Manager, scheda MODELS",
-    "Descriptions are off: SKAI is turned off for sk_images in SKAI Manager":
-        "Descrizioni spente: in SKAI Manager SKAI è spento per sk_images",
-    "Descriptions are off: turn the vision engine on in SKAI Manager, ON / OFF tab":
-        "Descrizioni spente: accendi il motore di visione in SKAI Manager, scheda ON / OFF",
-    "Descriptions wait: not enough free memory for the vision model (a smaller one is in SKAI Manager)":
-        "Descrizioni in attesa: la memoria libera non basta per il modello di visione (in SKAI Manager ce n'è uno più piccolo)",
-    "Descriptions wait for the charger": "Le descrizioni aspettano il caricatore",
+    "looking for pictures…": "cerco immagini…",
     # keys
     "Enter, Space": "Invio, Spazio", "Ctrl + wheel": "Ctrl + rotella", "search": "cerca", "open": "apri", "back": "indietro",
     "favourite": "preferita", "stars, none": "stelle, nessuna", "add tags": "aggiungi etichette", "information": "informazioni",
@@ -195,11 +181,10 @@ IT = {
     "No picture selected": "Nessuna immagine selezionata", "Description": "Descrizione", "Tags": "Etichette", "Details": "Dettagli",
     "Date": "Data", "Shot": "Scatto", "Albums": "Album", "Stars (keys 1 to 5, 0 for none)": "Stelle (tasti da 1 a 5, 0 per nessuna)",
     "Write what this picture is about": "Scrivi cosa c'è in questa immagine",
-    "Written by SKAI: change it and it becomes yours": "Scritta da SKAI: se la cambi diventa tua",
-    "SKAI sees: {words}": "SKAI vede: {words}", "family, sea, Rome": "famiglia, mare, Roma",
+    "family, sea, Rome": "famiglia, mare, Roma",
     "Separate them with commas": "Separale con le virgole",
     # settings
-    "Appearance": "Aspetto", "Library": "Libreria", "Open pictures": "Immagini aperte", "Descriptions": "Descrizioni",
+    "Appearance": "Aspetto", "Library": "Libreria", "Open pictures": "Immagini aperte",
     "Default values…": "Valori predefiniti…", "Default values": "Valori predefiniti",
     "Put every setting back to its default value?": "Riportare ogni impostazione al valore predefinito?",
     "The lists of folders stay as they are. Pictures, albums and descriptions are not touched.":
@@ -228,32 +213,62 @@ IT = {
     "Write at least {original}": "Scrivi almeno {original}", "Ask before moving to the trash": "Chiedi prima di spostare nel cestino",
     "Moving, copying and renaming always show a preview and ask first.":
         "Spostare, copiare e rinominare in gruppo mostra sempre un'anteprima e chiede conferma.",
-    "Write descriptions, tags and stars into the picture files too": "Scrivi descrizioni, etichette e stelle anche nei file delle immagini",
     "Other programs see them, and so does who gets the file. Otherwise they stay in the gallery only.":
         "Le vedono anche gli altri programmi e chi riceve il file. Altrimenti restano solo nella galleria.",
     "ExifTool is not installed: nothing is written into the files.": "ExifTool non è installato: nei file non viene scritto niente.",
-    "Describe also when the computer runs on its battery": "Descrivi anche quando il computer va a batteria",
-    "The model that describes the pictures is chosen in SKAI Manager (Alt + F9).":
-        "Il modello che descrive le immagini si sceglie in SKAI Manager (Alt + F9).",
-    "Open SKAI Manager": "Apri SKAI Manager", "With these words": "Con queste parole",
-    "With a similar meaning": "Con un significato simile", "Other descriptions": "Altre descrizioni",
-    "adding other descriptions: {n} pictures left": "aggiungo altre descrizioni: mancano {n} immagini",
-    "Descriptions of every picture": "Descrizioni per ogni immagine", "Automatic": "Automatico",
-    "Automatic: {n} on this computer": "Automatico: {n} su questo computer",
-    "Each one looks at something else, and the search goes through all of them. Every picture gets its first before any "
-    "gets its second.": "Ognuna guarda qualcosa di diverso e la ricerca le usa tutte. Ogni immagine riceve la prima, solo "
-                        "dopo si passa alle seconde.",
-    "One takes about {n} seconds here.": "Una richiede circa {n} secondi qui.",
-    "The search also goes by meaning, with {model}.": "La ricerca va anche per significato, con {model}.",
-    "The search goes by words. To search by meaning too, add an embedding model in SKAI Manager, MODELS tab.":
-        "La ricerca va per parole. Per cercare anche per significato aggiungi un modello di embedding in SKAI Manager, scheda "
-        "MODELS.",
-    "Descriptions are in English, the language that the models know best. The dictionary that lets you search in your "
-    "language comes with the vision model.":
-        "Le descrizioni sono in inglese, la lingua che i modelli conoscono meglio. Il dizionario per cercare nella tua lingua "
-        "arriva insieme al modello di visione.",
-    "Descriptions are in English, the language that the models know best. You can search in your language: the dictionary is "
-    "there (FreeDict).":
-        "Le descrizioni sono in inglese, la lingua che i modelli conoscono meglio. Puoi cercare nella tua lingua: il "
-        "dizionario c'è (FreeDict).",
+    "With these words": "Con queste parole",
+    # search by content
+    "The model of the search by content does not start: install it again in SKAI Manager":
+        "Il modello della ricerca per contenuto non parte: installalo di nuovo in SKAI Manager",
+    "Search by content is turned off in SKAI Manager": "La ricerca per contenuto è spenta in SKAI Manager",
+    "The vision model is not installed: get it in SKAI Manager, in the MODELS tab.":
+        "Il modello di visione non è installato: scaricalo in SKAI Manager, nella scheda MODELS.",
+    "Open SKAI Manager": "Apri SKAI Manager",
+    "Then the gallery looks at every picture once, in the background, and finds them by what they show. Everything "
+    "stays on this computer.":
+        "Poi la galleria guarda ogni immagine una volta sola, in sottofondo, e le trova per quello che mostrano. Tutto "
+        "resta su questo computer.",
+    "SKAI Manager was not found on this computer.": "SKAI Manager non è stato trovato su questo computer.",
+    "The model is installed.": "Il modello è installato.",
+    "“Dog” or “dinner by the sea”, in your language. The vision model of SKAI looks at every picture once, in the "
+    "background, and the search is then quick. Everything stays on this computer, and nothing of it is written into "
+    "the pictures.":
+        "“Cane” o “cena in riva al mare”, nella tua lingua. Il modello di visione di SKAI guarda ogni immagine una volta "
+        "sola, in sottofondo, e poi la ricerca è veloce. Tutto resta su questo computer e nelle immagini non viene "
+        "scritto niente.",
+    "Search by content waits: not enough free memory":
+        "La ricerca per contenuto aspetta: la memoria libera non basta",
+    "Search by content waits for the charger": "La ricerca per contenuto aspetta il caricatore",
+    "{n} still to look at": "{n} ancora da guardare",
+    "Search by content": "Ricerca per contenuto",
+    "Search by what is in the pictures…": "Cerca per quello che c'è nelle immagini…",
+    "Nothing found among names, tags and descriptions. The search by what is in the pictures is off.":
+        "Nessun risultato tra nomi, etichette e descrizioni. La ricerca per quello che c'è nelle immagini è spenta.",
+    "Nothing found so far. {left} pictures of {total} are still to be looked at.":
+        "Per ora nessun risultato. {left} immagini su {total} sono ancora da guardare.",
+    "In the picture": "Nell'immagine",
+    "No tags on more than one picture yet: select some pictures and press T":
+        "Ancora nessuna etichetta su più immagini: selezionane alcune e premi T",
+    "Albums by content…": "Album per contenuto…",
+    "Albums by content": "Album per contenuto",
+    "You write the names, the gallery proposes the pictures": "Tu scrivi i nomi, la galleria propone le immagini",
+    "Write the albums you want, separated by commas. The gallery proposes the pictures of each one: untick those "
+    "that do not belong there. The files stay where they are.":
+        "Scrivi gli album che vuoi, separati da virgole. La galleria propone le immagini di ognuno: togli la spunta a "
+        "quelle che non c'entrano. I file restano dove sono.",
+    "sea, mountains, dogs, birthday cake": "mare, montagna, cani, torta di compleanno",
+    "Only the surest": "Solo le più sicure",
+    "Normal": "Normale",
+    "More pictures, more mistakes": "Più immagini, più errori",
+    "Propose": "Proponi",
+    "Every picture only in the album it fits best": "Ogni immagine solo nell'album più adatto",
+    "Make the albums": "Crea gli album",
+    "Albums: {n}, with {what}": "Album: {n}, con {what}",
+    "only the first {n} of an album are shown, all go into it":
+        "di un album si vedono solo le prime {n}, ma ci vanno tutte",
+    "Find pictures by what they show": "Trova le immagini per quello che mostrano",
+    "Look at the pictures also when the computer runs on its battery":
+        "Guarda le immagini anche quando il computer va a batteria",
+    "Write your descriptions, tags and stars into the picture files too":
+        "Scrivi le tue descrizioni, etichette e stelle anche nei file delle immagini",
 }

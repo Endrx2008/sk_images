@@ -38,12 +38,8 @@ def date_in_name(name, near=0.0):
 
 
 def words_of(row):
-    """What is in a picture: the user's tags first, then what the model saw."""
-    out = []
-    for w in json.loads(row["labels"]) + json.loads(row["tags"]):
-        if w and w not in out:
-            out.append(w)
-    return out
+    """The user's tags."""
+    return [w for w in json.loads(row["labels"]) if w]
 
 
 def kind(row):
@@ -90,8 +86,8 @@ def event_title(first, last):
 
 
 def by_content(rows, once=False):
-    """[(thing, [rows])]. A picture is in the group of everything it shows; with `once` only in the
-    one of its most common thing (a file can be in one folder only)."""
+    """[(tag, [rows])]. A picture is in the group of all its tags; with `once` only in the
+    one of its most common tag (a file can be in one folder only)."""
     count = {}
     for r in rows:
         for w in words_of(r):
@@ -100,8 +96,7 @@ def by_content(rows, once=False):
     for r in rows:
         words = [w for w in words_of(r) if count[w] > 1]
         if once and words:
-            own = [w for w in json.loads(r["labels"]) if w in words]
-            words = [max(own or words, key=lambda w: count[w])]
+            words = [max(words, key=lambda w: count[w])]
         for w in words:
             out.setdefault(w, []).append(r)
         if not words:
@@ -123,17 +118,17 @@ RULES = ("name", "content", "similar", "event", "month", "year", "folder", "came
 
 
 def rule_title(rule):
-    return {"name": t("Name"), "content": t("Content"), "similar": t("Likeness"), "event": t("Event"),
+    return {"name": t("Name"), "content": t("Tags"), "similar": t("Likeness"), "event": t("Event"),
             "month": t("Month"), "year": t("Year"), "folder": t("Folder"), "camera": t("Camera"),
             "type": t("Type"), "format": t("File format")}[rule]
 
 
-def group(rows, rule, hours=6, cancelled=lambda: False):
-    """[(title, [rows])] of any rule. "similar" compares everything: not in the window's thread."""
+def group(rows, rule, hours=6, cancelled=lambda: False, store=None):
+    """[(title, [rows])] of any rule. "similar" needs the numbers of the pictures (sight.Store) and compares everything: not in the window's thread."""
     rows = list(rows)
     if rule == "similar":
         from .similar import Similarity
-        return Similarity(rows).groups(cancelled)
+        return Similarity(rows, store).groups(cancelled)
     if rule == "name":
         return by_name(rows)
     if rule == "content":
@@ -186,7 +181,7 @@ def matches(row, f):
                 or f.get("shape") and shape != f["shape"]
                 or f.get("year") and time.strftime("%Y", time.localtime(row["taken"])) != f["year"]
                 or f.get("format") and file_format(row) != f["format"]
-                or f.get("untold") and (row["caption"] or row["user_text"]))
+                or f.get("untold") and row["user_text"])
 
 
 def active(f):

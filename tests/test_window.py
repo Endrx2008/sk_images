@@ -20,7 +20,7 @@ from PySide6.QtCore import QEvent, QEventLoop, QItemSelectionModel, QPoint, QPoi
 from PySide6.QtGui import QKeyEvent, QMouseEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from sk_images import config, dialogs, gallery, grouping, i18n, metadata, settings_ui, theme  # noqa: E402
+from sk_images import config, dialogs, gallery, grouping, i18n, metadata, organizer, settings_ui, theme  # noqa: E402
 
 SELECT = QItemSelectionModel.SelectionFlag.Select
 
@@ -258,6 +258,19 @@ class Files(Window):
             g._undo_last()
             wait(lambda: self.tree() == before and not g.works)
         self.assertEqual(len(clicks), 6)
+
+    def test_a_very_quick_operation(self):
+        """Over before the gallery goes on: its end is not missed, or nothing would be shown again."""
+        class Quick(dialogs.Job):
+            def start(self):
+                super().start()
+                self.wait()
+        self.patch(dialogs, "Job", Quick)
+        g = self.window()
+        self.select(g, 0)
+        with mock.patch.object(gallery.organizer, "trash", lambda *_a: organizer.Result()):
+            g._trash()
+            wait(lambda: not g.works)
 
     def test_no_means_no(self):
         config.change(destination=self.out)

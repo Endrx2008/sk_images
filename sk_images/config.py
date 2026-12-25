@@ -20,23 +20,21 @@ def _xdg(var, default):
 DATA = _xdg("XDG_DATA_HOME", ".local/share")
 CACHE = _xdg("XDG_CACHE_HOME", ".cache")
 CONFIG = _xdg("XDG_CONFIG_HOME", ".config")
-DB_FILE = DATA / "library.db"          # descriptions and albums: data, not cache
+DB_FILE = DATA / "library.db"          # albums and tags: data, not cache
 THUMBS = CACHE / "thumbs"
 SETTINGS_FILE = CONFIG / "settings.json"
 LOCK_FILE = CACHE / "indexer.lock"
 
-MAX_WORDS = 30                         # of a description
-MOST_LOOKS = 4                         # descriptions of one picture
 DEFAULTS = {
     # what the gallery looks at
     "where": "all",                    # "all": the whole partition of the home folder; "folders": only `folders`
     "folders": [],                     # folders to look at too (other disks), or the only ones
     "skip_folders": [],                # folders the gallery ignores (Hide this folder)
     "min_side": 160,                   # smaller pictures are icons and pieces of web pages, not photos
-    # descriptions
-    "write_metadata": True,            # put descriptions, tags and stars into the picture file too
-    "descriptions": 0,                 # how many of every picture; 0 = as many as this computer makes easily
-    "on_battery": False,               # describe also when the laptop is not plugged in
+    # search by content
+    "content": True,                   # look at the pictures, when the model is installed
+    "write_metadata": True,            # put the user's descriptions, tags and stars into the picture file too
+    "on_battery": False,               # look at the pictures also when the laptop is not plugged in
     # window
     "language": "",                    # "" = the system's, or "en", "it"
     "tile": 180,                       # side of the thumbnails
@@ -79,7 +77,6 @@ def load():
                                 or key in _CHOICES and value not in _CHOICES[key]):
             continue
         out[key] = value
-    out["descriptions"] = min(max(out["descriptions"], 0), MOST_LOOKS)
     for key in ("folders", "skip_folders"):
         out[key] = [f for f in out[key] if isinstance(f, str) and os.path.isabs(f)]
     return out
@@ -116,37 +113,20 @@ def files_lock():
 
 def ai_enabled():
     """The switches of SKAI Manager (all apps, this app)."""
-    return skai_settings.app_config(APP_NAME)["enabled"]
-
-
-def vision_on():
-    """The switch of the vision engine (SKAI Manager, ON / OFF tab)."""
-    return skai_settings.app_config(APP_NAME)["vision"]
-
-
-def vision_model():
-    """The vision model chosen for this app in SKAI Manager, "" = automatic."""
-    return skai_settings.app_config(APP_NAME)["vision_model"]
+    app = skai_settings.app_config(APP_NAME)
+    return app["enabled"] and app["vision"]
 
 
 def memory_for(size):
-    """False when the free memory surely is not enough for `size` bytes of weights: the computer
-    would slow down to a crawl for a description."""
+    """False when less than `size` bytes of memory are surely free: the computer would slow down to a
+    crawl."""
     try:
         for line in Path("/proc/meminfo").read_text().splitlines():
             if line.startswith("MemAvailable:"):
-                return int(line.split()[1]) * 1024 > size + 900 * 10**6   # it needs more than its weights
+                return int(line.split()[1]) * 1024 > size
     except (OSError, ValueError):
         pass
     return True
-
-
-def automatic_looks(seconds):
-    """How many descriptions every picture gets when the user leaves it to the gallery, from the
-    seconds that one takes on this computer with its model (None: not known yet)."""
-    if seconds is None:
-        return 2                        # the second one of the first picture tells
-    return 4 if seconds <= 8 else 3 if seconds <= 16 else 2 if seconds <= 45 else 1
 
 
 def on_mains():

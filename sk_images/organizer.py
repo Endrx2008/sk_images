@@ -308,7 +308,7 @@ def rows_of_folder(folder, cancelled=lambda: False):
             st = os.stat(path)
             name = os.path.basename(path)
             rows.append({"id": 0, "path": path, "dir": where, "name": name, "size": st.st_size,
-                         "mtime": st.st_mtime_ns, "camera": "", "labels": "[]", "tags": "[]",
+                         "mtime": st.st_mtime_ns, "camera": "", "labels": "[]",
                          "taken": grouping.date_in_name(name, st.st_mtime) or st.st_mtime})
     info = metadata.read([r["path"] for r in rows])
     for r in rows:

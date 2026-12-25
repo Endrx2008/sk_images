@@ -11,14 +11,14 @@ import subprocess
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QMimeData, QProcess, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import QMimeData, QProcess, QSize, QStandardPaths, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QImage, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu,
                                QPlainTextEdit, QPushButton, QSlider, QStackedWidget, QToolButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import config, grouping, icons, meaning, metadata, organizer, pictures, skai_vision, theme, translate
-from .dialogs import Copies, Export, History, Job, Organize, ask, count, result_text, tell, work_on_files
+from . import config, grouping, icons, metadata, organizer, pictures, sight, theme
+from .dialogs import Albums, Copies, Export, History, Job, Organize, ask, count, result_text, tell, work_on_files
 from .grid import IDS_MIME, Photos, PhotoView, Thumbs, heads_by_date
 from .i18n import t
 from .library import Library
@@ -30,14 +30,21 @@ VIEW, ALBUM, SMART, FOLDER, ADD = "view", "album", "smart", "folder", "add"     
 ROLE = Qt.ItemDataRole.UserRole
 
 
-def model_status(state):
+SKAI_MANAGER = "skorpion-skai-manager"      # its entry in the menu
+
+
+def open_skai_manager():
+    if QStandardPaths.locate(QStandardPaths.StandardLocation.ApplicationsLocation, SKAI_MANAGER + ".desktop"):
+        return QProcess.startDetached("gtk-launch", [SKAI_MANAGER])[0]
+    return False
+
+
+def sight_status(state):
     return {
-        "no model": t("Search by content needs the vision model: SKAI Manager (Alt + F9), MODELS tab"),
-        "model error": t("The vision model does not start: install it again in SKAI Manager, MODELS tab"),
-        "off": t("Descriptions are off: SKAI is turned off for sk_images in SKAI Manager"),
-        "engine off": t("Descriptions are off: turn the vision engine on in SKAI Manager, ON / OFF tab"),
-        "memory": t("Descriptions wait: not enough free memory for the vision model (a smaller one is in SKAI Manager)"),
-        "battery": t("Descriptions wait for the charger"),
+        "model error": t("The model of the search by content does not start: install it again in SKAI Manager"),
+        "off": t("Search by content is turned off in SKAI Manager"),
+        "memory": t("Search by content waits: not enough free memory"),
+        "battery": t("Search by content waits for the charger"),
     }.get(state, "")
 
 
@@ -87,8 +94,8 @@ class Gallery(QWidget):
         self.like = None                # id: "find similar" of that picture
         self.filters = {}
         self.job = None                 # groups that take a while
-        self.meant = {}                 # {searched text: ([ids of pictures found by meaning], when)}
-        self.meaning_job = None
+        self.shows = {}                 # {searched text: ([ids of the pictures that show it], when)}
+        self.sight_job = None
         self._to_write = []             # words for the files, in the order they were given
         self._writes = False
         self.works = 0                  # things that are being done to the files
@@ -221,10 +228,15 @@ class Gallery(QWidget):
         right.addWidget(self.list, 1)
         self.selection = self._selection_bar()
         right.addWidget(self.selection)
+        foot = QHBoxLayout()
         self.status = QLabel()
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
-        right.addWidget(self.status)
+        foot.addWidget(self.status, 1)
+        self.btn_content = QPushButton(t("Search by what is in the pictures…"))
+        self.btn_content.clicked.connect(self._want_content)
+        foot.addWidget(self.btn_content)
+        right.addLayout(foot)
         row.addLayout(right, 1)
         self.pages.addWidget(main)
 
@@ -397,6 +409,7 @@ class Gallery(QWidget):
         for smart_id, name, _query in self.lib.smart_albums():
             row(name, (SMART, smart_id), "smart", albums, t("Fills itself: a saved search"))
         row(t("New album…"), (ADD, None), "plus", albums)
+        row(t("Albums by content…"), (ADD, "content"), "plus", albums, t("You write the names, the gallery proposes the pictures"))
         folders = section(t("FOLDERS ON THE DISK"), "folders", t("The real folders. Pictures dropped on one are moved there."))
         self._fill_folders(folders, row)
         albums.setExpanded("albums closed" not in self._open_places)
@@ -454,7 +467,7 @@ class Gallery(QWidget):
         if data[0] is None:
             item.setExpanded(not item.isExpanded())
         elif data[0] == ADD:
-            self.new_album([])
+            self._make_albums() if data[1] else self.new_album([])
         elif data == self.view and (self.group is not None or self.like is not None or self.search.text()):
             self._go(data)              # the view that is already open: back to its start
 
@@ -480,41 +493,44 @@ class Gallery(QWidget):
         self.list.verticalScrollBar().setValue(0)
 
     def _search(self, text):
-        """The pictures with these words, then those whose description means the same (they come a
-        little later, when there is an embedding model)."""
+        """The pictures with these words in their name, tags or description, then those that show it (they
+        come a moment later)."""
         rows = self.lib.search(text)
         self.by_words = {r["id"] for r in rows}
-        ids, when = self.meant.get(text, ((), 0))
+        ids, when = self.shows.get(text, ((), 0))
         if time.time() - when > 30:     # the library may have changed
-            self._look_for_meaning(text)
-        return rows + self.lib.some(i for i in ids if i not in self.by_words)
+            self._look_for(text)
+        return rows + self.lib.some((i for i in ids if i not in self.by_words), seen=True)
 
-    def _look_for_meaning(self, text):
-        name = self.lib.get_meta("embedder")
-        if len(text) < 3 or not name or self.meaning_job is not None:
+    def _look_for(self, text):
+        if self.sight_job is not None or not (sight.readable(text) and sight.ready()):
             return                      # one at a time: the end of that one looks for the present text
 
-        def work(job):
-            if meaning.model() != name:             # turned off, removed, or the indexer has not seen it yet
-                return []
-            lib = Library(self.lib.path)
-            try:
-                known = lib.vectors()
-            finally:
-                lib.close()
-            return meaning.nearest(name, meaning.vectors(name, [translate.sentence(text)], True)[0], known, job.stopped) if known else []
+        def work(_job):
+            return [i for i, _score in self.lib.sight.search(sight.reader().read(text))]
 
         def ended(ids):
-            old = self.meant.get(text, ([], 0))[0]
-            self.meant[text] = ids, time.time()
-            self.meaning_job = None
+            old = self.shows.get(text, ([], 0))[0]
+            self.shows[text] = ids, time.time()
+            self.sight_job = None
             now = self._searched_text()
             if now and (now != text or ids != old):
                 self.refresh()
-        self.meaning_job = job = Job(work, self)
+        self.sight_job = job = Job(work, self)
         job.done.connect(ended)
         job.broke.connect(lambda _why: ended([]))
         job.start()
+
+    def _want_content(self):
+        """The gallery downloads nothing: the model comes from SKAI Manager, like those of the other apps."""
+        self._keep(content=True)
+        self._fill_status()
+        if not sight.ready() and ask(
+                self, t("Search by content"), t("The vision model is not installed: get it in SKAI Manager, in the MODELS tab."),
+                t("Open SKAI Manager"), t("Then the gallery looks at every picture once, in the background, and finds them "
+                                          "by what they show. Everything stays on this computer.")) \
+                and not open_skai_manager():
+            tell(self, t("Search by content"), t("SKAI Manager was not found on this computer."))
 
     def _searched_text(self):
         """What is looked for now: in the search field, or by an album that fills itself."""
@@ -530,7 +546,7 @@ class Gallery(QWidget):
         text = self.search.text().strip()
         if self.like is not None:
             me = self.lib.get(self.like)
-            rows = Similarity(self.lib.all()).like(self.like) if me and me["shown"] and not me["missing"] \
+            rows = Similarity(self.lib.all(), self.lib.sight).like(self.like) if me and me["shown"] and not me["missing"] \
                 and not me["hidden"] else []
             return t("Similar to {name}", name=me["name"]) if me else "", rows
         if text:
@@ -585,7 +601,7 @@ class Gallery(QWidget):
             if not self.grid.grouped or self.heading.text() != heading:
                 self._show([], True, heading, t("Comparing the pictures…"))
             self.job = job = Job(lambda j: grouping.copies(rows, j.stopped) if rule == "copies"
-                                 else grouping.group(rows, rule, cancelled=j.stopped), self)
+                                 else grouping.group(rows, rule, cancelled=j.stopped, store=self.lib.sight), self)
             job.done.connect(lambda groups: self._show_groups(groups, heading) if self.job is job else None)
             job.finished.connect(lambda: setattr(self, "job", None) if self.job is job else None)
             job.start()
@@ -602,7 +618,7 @@ class Gallery(QWidget):
             if rows is not None:
                 return self._show_rows(rows, self.group, arranged=self._grouping() == "copies")
             self.group = None
-        empty = {"content": t("No descriptions yet. They need the vision model (SKAI Manager, Alt + F9), or your own tags."),
+        empty = {"content": t("No tags on more than one picture yet: select some pictures and press T"),
                  "copies": t("No copies found")}.get(self._grouping(), "")
         self._show(groups, True, heading, empty)
 
@@ -616,7 +632,7 @@ class Gallery(QWidget):
         if self.like is None and self.search.text().strip():
             exact = sum(r["id"] in self.by_words for r in rows)
             if exact < len(rows):
-                heads = [h for h in ((t("With these words"), exact), (t("With a similar meaning"), len(rows) - exact)) if h[1]]
+                heads = [h for h in ((t("With these words"), exact), (t("In the picture"), len(rows) - exact)) if h[1]]
         if self.filters:
             empty = t("Nothing passes the filters")
         elif self.view[0] == ALBUM:
@@ -624,8 +640,17 @@ class Gallery(QWidget):
         elif self.view == (VIEW, "favourites"):
             empty = t("Press F on a picture you like: it comes here")
         else:
-            empty = t("Nothing found") if self.search.text() else t("No pictures here yet")
+            empty = self._why_nothing() if self.search.text().strip() else t("No pictures here yet")
         self._show(rows, False, heading, empty, heads)
+
+    def _why_nothing(self):
+        """Until all the pictures were looked at, a search finds only some of them: says so."""
+        total, left = self.lib.counts()
+        if not left:
+            return t("Nothing found")
+        if not (self.settings["content"] and sight.ready()):
+            return t("Nothing found among names, tags and descriptions. The search by what is in the pictures is off.")
+        return t("Nothing found so far. {left} pictures of {total} are still to be looked at.", left=left, total=total)
 
     def _show(self, items, grouped, heading, empty="", heads=()):
         self.heading.setText(heading)
@@ -690,14 +715,12 @@ class Gallery(QWidget):
         parts = [count(total)]
         if state == "looking for pictures":
             parts.append(t("looking for pictures…"))
-        if left and model_status(state):
-            parts.append(model_status(state) + " " + t("({n} without description)", n=left))
-        elif left:
-            parts.append(t("{n} still to describe", n=left))
-        elif state == "describing":
-            more = self.lib.to_look_again(int(self.lib.get_meta("looks", "1")))
-            if more:
-                parts.append(t("adding other descriptions: {n} pictures left", n=more))
+        wanted, why = self.settings["content"] and sight.ready(), sight_status(state)
+        self.btn_content.setVisible(not wanted)
+        if wanted and why:
+            parts.append(why)
+        if wanted and left:
+            parts.append(t("{n} still to look at", n=left))
         self.status.setText("  ·  ".join(parts))
 
     # ── selection ──
@@ -721,8 +744,7 @@ class Gallery(QWidget):
         rows = self._chosen()
         row = rows[0] if len(rows) == 1 else None
         row = self.lib.get(row["id"]) if row else None
-        self.info.show_row(row, self.lib.albums_of(row["id"]) if row else (),
-                           [x["text"] for x in self.lib.looks(row["id"]) if x["text"]] if row else ())
+        self.info.show_row(row, self.lib.albums_of(row["id"]) if row else ())
 
     def _toggle_info(self):
         self.info.leave()
@@ -787,6 +809,7 @@ class Gallery(QWidget):
             menu.addSeparator()
 
     def _main_menu(self, menu):
+        menu.addAction(t("Albums by content…"), self._make_albums)
         menu.addAction(t("Import from a folder or a device…"), self._import)
         menu.addAction(t("File operations and undo…"), self._history)
         menu.addAction(t("Hidden pictures"), lambda: self._go((VIEW, "hidden")))
@@ -808,9 +831,7 @@ class Gallery(QWidget):
         self._apply_theme(name)
 
     def _settings(self):
-        model = skai_vision.pick(config.vision_model())
-        dialog = Settings(self, {"looks": self.lib.get_meta("automatic"), "embedder": self.lib.get_meta("embedder"),
-                                 "seconds": self.lib.get_meta("seconds " + model)})
+        dialog = Settings(self)
         dialog.changed.connect(self._setting_changed)
         dialog.look_asked.connect(lambda: self.lib.set_meta("look", str(time.time())))
         dialog.exec()
@@ -915,9 +936,9 @@ class Gallery(QWidget):
             if at is not None:
                 return self._view(rows, at)
         st = os.stat(path) if os.path.exists(path) else None    # not in the library (yet)
-        self._view([{"id": 0, "path": path, "dir": os.path.dirname(path), "name": os.path.basename(path), "caption": "",
+        self._view([{"id": 0, "path": path, "dir": os.path.dirname(path), "name": os.path.basename(path),
                      "user_text": "", "taken": st.st_mtime if st else 0, "size": st.st_size if st else 0, "width": 0,
-                     "height": 0, "favourite": 0, "rating": 0, "labels": "[]", "tags": "[]", "camera": ""}], 0)
+                     "height": 0, "favourite": 0, "rating": 0, "labels": "[]", "camera": ""}], 0)
 
     def _find_similar(self, row):
         self._close_viewer(False)
@@ -951,7 +972,7 @@ class Gallery(QWidget):
 
     def _describe(self, image_id, text):
         self.lib.update(image_id, user_text=text)
-        self._write_files([image_id], description=text or self.lib.get(image_id)["caption"])
+        self._write_files([image_id], description=text)
         self._marked([image_id])
 
     def _label(self, image_id, labels):
@@ -1010,7 +1031,7 @@ class Gallery(QWidget):
                     lib.update(i, ino=st.st_ino, size=st.st_size, mtime=st.st_mtime_ns)
 
     def _work(self, job):
-        """The window waits for it before it closes."""
+        """The window waits for it before it closes. Called before the job starts."""
         self.works += 1
         job.finished.connect(self._worked)
         return job
@@ -1056,7 +1077,6 @@ class Gallery(QWidget):
         if self.list.can_arrange and not viewing:
             menu.addAction(t("Remove from this album"), lambda: self._remove_from_album(ids))
         menu.addAction(t("Add tags…") + "\tT", self._add_labels)
-        menu.addAction(t("Describe again"), lambda: (self.lib.describe_again(ids), self.refresh()))
         shown = self.view != (VIEW, "hidden")
         menu.addAction(t("Hide from the gallery") if shown else t("Show in the gallery again"), lambda: self._hide(ids, shown))
         menu.addSeparator()
@@ -1147,6 +1167,16 @@ class Gallery(QWidget):
             self._fill_places()
         else:
             self._go((ALBUM, album))
+
+    def _make_albums(self):
+        if not sight.ready():
+            return self._want_content()
+        dialog = Albums(self, self.lib)
+        if dialog.exec():
+            for name, ids in dialog.answer:
+                album = next((i for i, n, _c in self.lib.albums() if n == name), None) or self.lib.create_album(name)
+                self.lib.add_to_album(album, ids)
+            self._fill_places()
 
     def _album_of_view(self):
         self.new_album([r["id"] for r in self.grid.items] if not self.grid.grouped else
@@ -1293,8 +1323,8 @@ class Gallery(QWidget):
         def finished(result):
             if result is not None:
                 self._files_changed(result, organizer.TRASH)
-        self.running = self._work(work_on_files(self, self.lib, t("Move to the trash"), lambda lib, step, stop: organizer.trash(
-            lib, rows, what, step, stop), finished))
+        self.running = work_on_files(self, self.lib, t("Move to the trash"), lambda lib, step, stop: organizer.trash(
+            lib, rows, what, step, stop), finished, self._work)
 
     def _clean_copies(self):
         groups = [(self.group, self.grid.items)] if self.group is not None else self._groups
@@ -1328,8 +1358,8 @@ class Gallery(QWidget):
             self._after_files(result)
             done, failed = result_text(result, "undo")
             tell(self, t("Undo"), done, failed) if result.failed else self.status.setText(done)
-        self.running = self._work(work_on_files(self, self.lib, t("Undo"), lambda lib, step, _stop: organizer.undo(lib, op, step),
-                                                finished))
+        self.running = work_on_files(self, self.lib, t("Undo"), lambda lib, step, _stop: organizer.undo(lib, op, step),
+                                     finished, self._work)
 
     def _hide_folder(self, folder):
         if not ask(self, t("Leave out a folder"), t("Leave out of the gallery everything in {folder} and in its subfolders?",
@@ -1343,7 +1373,7 @@ class Gallery(QWidget):
 
     def closeEvent(self, event):
         self.info.leave()
-        for job in (self.job, self.meaning_job):
+        for job in (self.job, self.sight_job):
             if job is not None:
                 job.requestInterruption()
         for job in self.findChildren(Job):          # what was begun on the files is finished first

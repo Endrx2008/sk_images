@@ -6,11 +6,11 @@
 import os
 import shutil
 
-from PySide6.QtCore import QProcess, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
-from . import VERSION, config, metadata, organizer, theme, translate, words
+from . import VERSION, config, metadata, organizer, pictures, sight, theme
 from .dialogs import ask
 from .i18n import LANGUAGES, t
 
@@ -19,10 +19,8 @@ class Settings(QDialog):
     changed = Signal(str)               # the key
     look_asked = Signal()
 
-    def __init__(self, parent, facts=None):
-        """facts: what the indexer knows: looks (descriptions it makes by itself), seconds, embedder."""
+    def __init__(self, parent):
         super().__init__(parent)
-        self.facts = facts or {}
         self.setWindowTitle(t("Settings"))
         self.resize(800, 560)
         self.values = config.load()
@@ -59,7 +57,7 @@ class Settings(QDialog):
             self.pages.removeWidget(self.pages.widget(0))
         for title, build in ((t("Appearance"), self._appearance), (t("Library"), self._library),
                              (t("Open pictures"), self._viewer), (t("Files on the disk"), self._files),
-                             (t("Descriptions"), self._descriptions)):
+                             (t("Search by content"), self._content)):
             page = QWidget()
             self.form = QFormLayout(page)
             self.form.setVerticalSpacing(12)
@@ -225,35 +223,17 @@ class Settings(QDialog):
         self._switch(t("Ask before moving to the trash"), "confirm_trash")
         self._note(t("Moving, copying and renaming always show a preview and ask first."))
 
-    def _descriptions(self):
-        looks, seconds = self.facts.get("looks"), self.facts.get("seconds")
-        self._choice(t("Descriptions of every picture"), "descriptions",
-                     [(t("Automatic: {n} on this computer", n=looks) if looks else t("Automatic"), 0)]
-                     + [(str(n), n) for n in range(1, config.MOST_LOOKS + 1)])
-        self._note(t("Each one looks at something else, and the search goes through all of them. Every picture gets its "
-                     "first before any gets its second.")
-                   + (" " + t("One takes about {n} seconds here.", n=round(float(seconds))) if seconds else ""))
-        code = translate.language()
-        if words.missing(code):
-            self._note(t("Descriptions are in English, the language that the models know best. The dictionary that lets you "
-                         "search in your language comes with the vision model."))
-        elif code in words.SOURCES:
-            self._note(t("Descriptions are in English, the language that the models know best. You can search in your "
-                         "language: the dictionary is there (FreeDict)."))
-        embedder = self.facts.get("embedder")
-        self._note(t("The search also goes by meaning, with {model}.", model=embedder.removesuffix(":latest")) if embedder else
-                   t("The search goes by words. To search by meaning too, add an embedding model in SKAI Manager, MODELS tab."))
-        self._switch(t("Write descriptions, tags and stars into the picture files too"), "write_metadata")
+    def _content(self):
+        self._switch(t("Find pictures by what they show"), "content")
+        self._note(t("“Dog” or “dinner by the sea”, in your language. The vision model of SKAI looks at every picture once, in the "
+                     "background, and the search is then quick. Everything stays on this computer, and nothing of it is written "
+                     "into the pictures."))
+        self._note(t("The model is installed.") if sight.ready() else
+                   t("The vision model is not installed: get it in SKAI Manager, in the MODELS tab."))
+        self._switch(t("Look at the pictures also when the computer runs on its battery"), "on_battery")
+        self._switch(t("Write your descriptions, tags and stars into the picture files too"), "write_metadata")
         self._note(t("Other programs see them, and so does who gets the file. Otherwise they stay in the gallery only.")
                    + ("" if metadata.available() else "\n" + t("ExifTool is not installed: nothing is written into the files.")))
-        self._switch(t("Describe also when the computer runs on its battery"), "on_battery")
-        self._note(t("The model that describes the pictures is chosen in SKAI Manager (Alt + F9)."))
-        program = os.path.expanduser("~/.launcher/skai_manager.py")
-        if os.path.isfile(program):
-            b = QPushButton(t("Open SKAI Manager"))
-            b.setAutoDefault(False)
-            b.clicked.connect(lambda: QProcess.startDetached("python3", [program]))
-            self.form.addRow(b)
 
     def _reset(self):
         if ask(self, t("Settings"), t("Put every setting back to its default value?"), t("Default values"),

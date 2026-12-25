@@ -120,7 +120,7 @@ class Photos(QAbstractListModel):
         if role == Qt.ItemDataRole.DisplayRole:
             return title
         if role == Qt.ItemDataRole.ToolTipRole:
-            words = "" if self.grouped else row["user_text"] or row["caption"]
+            words = "" if self.grouped else row["user_text"]
             return f"{title}\n{words}".strip()
         return None
 
