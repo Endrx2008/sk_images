@@ -2,7 +2,7 @@
 # Licensed under GNU GPL v3 or later — see the LICENSE file or <https://www.gnu.org/licenses/>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""SKAI app settings: which Ollama model each Skorpion app uses, and whether its AI is on.
+"""SKAI app settings: which local model each Skorpion app uses, and whether its AI is on.
 
 One file, the same in every Python SKAI app (copy it as it is; JavaScript apps follow
 SKAI_APPS.md, which describes the same rules). Standard library only.
@@ -30,7 +30,7 @@ import re
 
 DEFAULT_HOST = "http://localhost:11434"
 EMBED_OFF = "off"
-KINDS = ("chat", "embedding", "vision")   # vision: skai_vision.py, not an Ollama model
+KINDS = ("chat", "embedding", "vision")   # vision: skai_vision.py, it does not run in the AI engine
 
 
 def _xdg(var, default):
@@ -74,11 +74,11 @@ def app_config(app_id, settings=None):
         "embed_model": str(entry.get("embed_model") or ""),
         "vision_model": str(entry.get("vision_model") or ""),
         "vision": data.get("vision_enabled", True) is not False,
-        "host": str(data.get("ollama_host") or DEFAULT_HOST),
+        "host": str(data.get("host") or DEFAULT_HOST),
     }
 
 
-# ── models (entries of Ollama's /api/tags) ────────────────────────────────
+# ── models (entries of the AI engine's /api/tags) ────────────────────────────────
 
 _PARAMETERS = re.compile(r"(?:(\d+)\s*x\s*)?([\d.]+)\s*([KMBT]?)", re.IGNORECASE)
 _SCALE = {"": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}
