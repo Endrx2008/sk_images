@@ -6,6 +6,14 @@ nella tua lingua. Tutto avviene su questo computer. *English: [README.md](README
 
 ## Installazione
 
+Scarica `sk-images_<versione>_all.deb` dall'[ultima release](https://github.com/Endrx2008/sk_images/releases/latest), poi:
+
+```sh
+sudo apt install ./sk-images_*_all.deb
+```
+
+Nel menu c'è poi "SKAI Immagini", e l'indicizzatore parte a ogni accesso. Su Arch, o senza il pacchetto:
+
 ```sh
 sh install-deps.sh     # PySide6, ExifTool, plugin Qt (apt o pacman)
 sh install.sh          # voce di menu "SKAI Immagini" e indicizzatore a ogni login

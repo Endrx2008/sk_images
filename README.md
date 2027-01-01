@@ -6,6 +6,14 @@ your language. Everything happens on this computer. *Italiano: [README.it.md](RE
 
 ## Install
 
+Download `sk-images_<version>_all.deb` from the [latest release](https://github.com/Endrx2008/sk_images/releases/latest), then:
+
+```sh
+sudo apt install ./sk-images_*_all.deb
+```
+
+"SKAI Images" is then in the menu, and the indexer starts at every login. On Arch, or without the package:
+
 ```sh
 sh install-deps.sh     # PySide6, ExifTool, Qt plugins (apt or pacman)
 sh install.sh          # "SKAI Images" in the menu, and the indexer at every login
